@@ -82,6 +82,11 @@
     .paper-field .survey-range::-webkit-slider-runnable-track{background:linear-gradient(90deg,var(--signal) 0 var(--fill),rgba(16,35,28,.25) var(--fill) 100%)}
     .survey-range::-webkit-slider-thumb{appearance:none;width:1.15rem;height:1.15rem;margin-top:-.48rem;border:2px solid var(--paper);border-radius:50%;background:var(--signal);box-shadow:0 0 0 2px var(--signal);transition:transform .18s var(--ease-settle)}
     .survey-range:active::-webkit-slider-thumb{transform:scale(1.22)}
+    /* every slider advertises itself until it has been used once */
+    .survey-range.is-waiting::-webkit-slider-thumb{animation:thumbPulse 2s ease-out infinite}
+    .survey-range.is-waiting::-moz-range-thumb{animation:thumbPulse 2s ease-out infinite}
+    .drag-cue{display:block;margin-bottom:.55rem;color:var(--signal);animation:softPulse 2.2s ease-in-out infinite}
+    .drag-cue.is-done{display:none}
     .survey-range::-moz-range-track{height:2px;background:rgba(238,232,213,.3)}
     .survey-range::-moz-range-progress{height:2px;background:var(--signal)}
     .survey-range::-moz-range-thumb{width:1.15rem;height:1.15rem;border:2px solid var(--paper);border-radius:50%;background:var(--signal)}
@@ -123,9 +128,12 @@
     .range-slide{background:#183328}
     .range-slide .photo-bg{filter:saturate(.5) brightness(.27);opacity:.7}
     .range-slide .photo-wash{background:linear-gradient(90deg,rgba(9,24,18,.86),rgba(9,24,18,.08))}
-    .range-heading{position:absolute;left:clamp(2.4rem,5vw,5rem);top:clamp(3.3rem,9vh,6.5rem);z-index:4;width:min(24rem,26vw)}
+    .range-heading{position:absolute;left:clamp(2.4rem,5vw,5rem);top:clamp(3.3rem,9vh,6.5rem);z-index:4;width:min(26rem,30vw)}
+    /* "phenomenon." is one unbreakable 11-glyph word — size it so the ink,
+       not just the box, stays clear of the map sheet */
+    .range-heading .section-title{font-size:clamp(1.9rem,4vw,4.2rem)}
     .range-heading p{margin:.9rem 0 0;font-size:var(--body-size);line-height:1.12;letter-spacing:.035em}
-    .map-sheet{position:absolute;right:clamp(2.3rem,4vw,4.5rem);top:clamp(3.1rem,8vh,5.5rem);bottom:clamp(3.4rem,8vh,5rem);left:min(30rem,33vw);background:var(--paper);color:var(--ink);clip-path:polygon(1% 0,100% 1%,99% 99%,0 100%);box-shadow:0 1.5rem 4rem rgba(0,0,0,.38);padding:clamp(1rem,2.2vw,2.2rem);display:grid;grid-template-columns:1fr minmax(11rem,26%);gap:clamp(1rem,2vw,2rem)}
+    .map-sheet{position:absolute;right:clamp(2.3rem,4vw,4.5rem);top:clamp(3.1rem,8vh,5.5rem);bottom:clamp(3.4rem,8vh,5rem);left:min(32rem,36vw);background:var(--paper);color:var(--ink);clip-path:polygon(1% 0,100% 1%,99% 99%,0 100%);box-shadow:0 1.5rem 4rem rgba(0,0,0,.38);padding:clamp(1rem,2.2vw,2.2rem);display:grid;grid-template-columns:1fr minmax(13rem,28%);gap:clamp(1rem,2vw,2rem)}
     .map-visual{position:relative;min-width:0;min-height:0}
     .australia-map{width:100%;height:100%;overflow:visible}
     .map-outline{fill:#d7cfb9;stroke:var(--ink);stroke-width:4;stroke-linejoin:round}
@@ -379,6 +387,10 @@
     @keyframes contourFloat{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(2.6%,1.4%,0) scale(1.035)}}
     @keyframes slowSpin{to{transform:rotate(360deg)}}
     @keyframes softPulse{0%,100%{opacity:1}50%{opacity:.42}}
+    @keyframes thumbPulse{
+      0%,100%{box-shadow:0 0 0 2px var(--signal),0 0 0 0 rgba(217,93,64,.55)}
+      70%{box-shadow:0 0 0 2px var(--signal),0 0 0 .9rem rgba(217,93,64,0)}
+    }
     @keyframes ping{from{r:9;opacity:.9}to{r:34;opacity:0}}
     @keyframes lockRing{0%{opacity:0;transform:scale(1.45)}55%{opacity:1}100%{opacity:.85;transform:scale(1)}}
     @keyframes stampIn{from{opacity:0;letter-spacing:.4em}to{opacity:1;letter-spacing:.13em}}
@@ -426,8 +438,10 @@
       .field-photo{top:12%;left:50%;right:auto;transform:translateX(-50%) rotate(.4deg);width:min(74vw,42vh)}
       .focus-copy{right:1rem;top:9%;bottom:auto}.opening-contours{inset:-5%}
       .range-heading,.gradient-heading,.anatomy-heading,.movement-heading,.risk-heading,.turn-heading{left:1rem;right:1rem;top:2rem;width:auto;max-width:none}
-      .range-heading p,.gradient-heading p,.anatomy-heading p,.movement-heading p,.risk-heading p{display:none}
-      .map-sheet{left:.75rem;right:.75rem;top:24%;bottom:4.5rem;padding:.8rem;grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;gap:.6rem}
+      .gradient-heading p,.anatomy-heading p,.movement-heading p,.risk-heading p{display:none}
+      /* the road-trip point is the one paragraph phones must keep */
+      .range-heading p{margin-top:.6rem;font-size:.82rem;line-height:1.2}
+      .map-sheet{left:.75rem;right:.75rem;top:26%;bottom:4.5rem;padding:.8rem;grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;gap:.6rem}
       .map-ledger{border-left:0;border-top:1px solid rgba(16,35,28,.35);padding:.6rem 0 0;display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
       .map-ledger p{display:none}.route-control{margin:0}.map-ledger h3{font-size:1.4rem}.map-label{font-size:19px}
       .rig-wrap{left:.75rem;right:.75rem;top:24%;bottom:4.4rem;grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;gap:.55rem}
@@ -467,6 +481,12 @@
       .final-field{--lens-x:74%;--lens-y:56%}
       .turn-action{right:auto;width:min(23rem,50vw)}.turn-button{width:100%}
       .roll-gauge{top:1rem;right:1rem;bottom:auto}
+      /* short landscape: heading beside the sheet, not buried under it,
+         and the sheet stops short of the floating nav */
+      .range-heading{right:auto;width:32vw}
+      .range-heading p{display:none}
+      .map-sheet{left:35vw;right:9rem}
+      .map-ledger h3{font-size:1.15rem}
       .sheep-layer img,.roll-annotation{right:12%;bottom:14%;width:min(16vw,30vh)}
       .roll-gauge{bottom:auto;top:1rem;right:1rem}
     }
@@ -522,7 +542,7 @@
       <header class="range-heading reveal">
         <div class="eyebrow">Distribution record</div>
         <h2 class="section-title">A national<br>phenomenon.</h2>
-        <p>Reports follow elevated grazing country—and family road trips with unusually observant passengers.</p>
+        <p>Every reported population sits on elevated grazing country beside a sealed road. If your family drives it, you can look for hill sheep from the car—watch the high side of the hill.</p>
       </header>
       <article class="map-sheet reveal d2">
         <div class="map-visual">
@@ -540,7 +560,7 @@
               <circle class="vehicle-body" cx="0" cy="0" r="11"/>
               <path class="vehicle-flag" d="M0 -11 V-26 H14"/>
             </g>
-            <text class="map-label" x="638" y="600">TAS</text><text class="map-label" x="470" y="462">VIC</text><text class="map-label" x="576" y="428">NSW</text><text class="map-label" x="596" y="296">QLD</text>
+            <text class="map-label" x="638" y="600">TAS</text><text class="map-label" x="522" y="480">VIC</text><text class="map-label" x="576" y="428">NSW</text><text class="map-label" x="596" y="296">QLD</text>
             <text class="map-label" x="180" y="330">WA</text><text class="map-label" x="378" y="215">NT</text><text class="map-label" x="392" y="368">SA</text>
           </svg>
         </div>
@@ -548,9 +568,10 @@
           <div>
             <div class="micro">Australian Orographic Fauna Unit</div>
             <h3>Family route<br>AU–01</h3>
-            <p>Move the survey vehicle north to reveal reported populations.</p>
+            <p>Hobart to Toowoomba, the way a family actually drives it. Six populations lie within sight of the road.</p>
           </div>
           <label class="route-control" for="map-progress">
+            <span class="micro drag-cue" id="map-cue">Drag to drive north ⟶</span>
             <span class="micro route-reading" id="map-reading">0 km · no sightings logged</span>
             <input class="survey-range" id="map-progress" type="range" min="0" max="100" value="0" aria-label="Travel the national hill sheep survey route">
             <span class="range-labels"><span>Hobart</span><span>Toowoomba</span></span>
@@ -1219,10 +1240,24 @@
 
       litCount = sightings.filter(dot => dot.classList.contains("is-lit")).length;
       const kilometre = Math.round(3215 * progress / 100);
-      mapReading.textContent = `${kilometre.toLocaleString("en-AU")} km · ${litCount ? `${litCount} sighting${litCount === 1 ? "" : "s"} logged` : "no sightings logged"}`;
+      mapReading.textContent = litCount === sightings.length
+        ? `${kilometre.toLocaleString("en-AU")} km · all six roadside`
+        : `${kilometre.toLocaleString("en-AU")} km · ${litCount ? `${litCount} sighting${litCount === 1 ? "" : "s"} logged` : "no sightings logged"}`;
     };
     mapProgress.addEventListener("input", updateMap);
     updateMap();
+
+    /* Controls announce themselves until they have been touched once. */
+    document.querySelectorAll(".survey-range").forEach(input => {
+      input.classList.add("is-waiting");
+      const settle = () => {
+        input.classList.remove("is-waiting");
+        const cue = input.parentElement.querySelector(".drag-cue");
+        if (cue) cue.classList.add("is-done");
+      };
+      ["pointerdown", "input", "keydown"].forEach(type =>
+        input.addEventListener(type, settle, { once: true }));
+    });
 
     /* ── 03 — Cross-slope stability apparatus ─────────────────────────
        Rigid legs, feet always planted on the ground plane. For a torso
