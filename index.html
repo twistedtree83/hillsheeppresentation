@@ -15,6 +15,18 @@
        HILL SHEEP — DAWN SURVEY
        Zero-dependency, viewport-locked interactive field presentation
        ================================================================ */
+
+    /* Registered custom properties so instrument values interpolate
+       instead of snapping between discrete states. */
+    @property --lens-x   { syntax:"<percentage>"; inherits:true; initial-value:50% }
+    @property --lens-y   { syntax:"<percentage>"; inherits:true; initial-value:50% }
+    @property --scan     { syntax:"<number>";     inherits:true; initial-value:54 }
+    @property --turn     { syntax:"<number>";     inherits:true; initial-value:0 }
+    @property --roll     { syntax:"<number>";     inherits:true; initial-value:0 }
+    @property --flip     { syntax:"<number>";     inherits:true; initial-value:1 }
+    @property --radial   { syntax:"<length>";     inherits:true; initial-value:0px }
+    @property --lean     { syntax:"<angle>";      inherits:true; initial-value:0deg }
+
     :root{
       --ink:#10231c;--night:#09130f;--forest:#19362b;--eucalyptus:#668778;
       --paper:#eee8d5;--paper-dim:#c8c1ae;--wattle:#edc24c;--signal:#d95d40;
@@ -22,170 +34,470 @@
       --title-size:clamp(3.4rem,10vw,10rem);--h2-size:clamp(2.1rem,5.4vw,5.6rem);
       --body-size:clamp(.9rem,1.45vw,1.18rem);--small-size:clamp(.62rem,.85vw,.78rem);
       --content-gap:clamp(.7rem,2vw,2rem);--element-gap:clamp(.35rem,1vw,1rem);
-      --ease:cubic-bezier(.16,.85,.24,1);--slide-index:0;
+      --ease:cubic-bezier(.16,.85,.24,1);
+      --ease-gravity:cubic-bezier(.5,0,.9,.55);   /* accelerating — falls */
+      --ease-settle:cubic-bezier(.2,1.5,.4,1);    /* overshoot — instruments settling */
     }
     *{box-sizing:border-box}
     html,body{width:100%;height:100%;margin:0;overflow:hidden;background:var(--night);color:var(--paper)}
-    html{scroll-behavior:smooth}
     body{font-family:"Barlow Condensed",sans-serif;-webkit-font-smoothing:antialiased}
     button,input{font:inherit}button{color:inherit}
     button:focus-visible,input:focus-visible{outline:2px solid var(--wattle);outline-offset:4px}
-    .deck{width:100vw;height:100vh;height:100dvh;overflow:hidden;scroll-snap-type:y mandatory;scroll-behavior:smooth;overscroll-behavior:none}
-    .slide{width:100vw;height:100vh;height:100dvh;overflow:hidden;scroll-snap-align:start;display:flex;flex-direction:column;position:relative;isolation:isolate;background:var(--night)}
-    .slide-content{flex:1;display:flex;flex-direction:column;justify-content:center;max-height:100%;overflow:hidden;padding:var(--slide-padding)}
+    .deck{width:100vw;height:100vh;height:100dvh;overflow:hidden;overscroll-behavior:none}
+    .slide{width:100vw;height:100vh;height:100dvh;overflow:hidden;display:flex;flex-direction:column;position:relative;isolation:isolate;background:var(--night)}
     .slide::after{content:"";position:absolute;inset:0;z-index:20;pointer-events:none;opacity:.11;mix-blend-mode:soft-light;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.28'/%3E%3C/svg%3E")}
-    .photo-bg{position:absolute;inset:-2%;width:104%;height:104%;object-fit:cover;z-index:-3;animation:cameraDrift 22s ease-in-out infinite alternate}
+    .photo-bg{position:absolute;inset:-2.5%;width:105%;height:105%;object-fit:cover;z-index:-3;will-change:transform}
+    .slide.is-active .photo-bg{animation:cameraDrift 26s ease-in-out infinite alternate}
     .photo-wash{position:absolute;inset:0;z-index:-2;pointer-events:none}
     .paper-field{background:var(--paper);color:var(--ink)}
     .eyebrow{font:500 var(--small-size)/1 "IBM Plex Mono",monospace;letter-spacing:.16em;text-transform:uppercase;color:var(--wattle)}
     .paper-field .eyebrow{color:var(--signal)}
     .section-title{margin:0;font:400 var(--h2-size)/.86 "DM Serif Display",serif;letter-spacing:-.045em;text-wrap:balance}
-    .section-title .small{display:block;font:500 .22em/1.3 "IBM Plex Mono",monospace;letter-spacing:.13em;text-transform:uppercase;color:var(--wattle)}
-    .paper-field .section-title .small{color:var(--signal)}
     .field-rule{width:clamp(2.5rem,6vw,6rem);height:2px;background:var(--wattle)}
     .paper-field .field-rule{background:var(--signal)}
     .micro{font:500 var(--small-size)/1.45 "IBM Plex Mono",monospace;letter-spacing:.1em;text-transform:uppercase}
-    .reveal{opacity:0;translate:0 1.2rem;transition:opacity .75s var(--ease),translate .75s var(--ease)}
-    .is-active .reveal{opacity:1;translate:0 0}.reveal.d2{transition-delay:.12s}.reveal.d3{transition-delay:.24s}.reveal.d4{transition-delay:.36s}
+
+    /* Scene entrances — staggered, and re-armed each time a slide is entered */
+    .reveal{opacity:0;translate:0 1.35rem;filter:blur(3px);transition:opacity .7s var(--ease),translate .8s var(--ease),filter .7s var(--ease)}
+    .is-active .reveal{opacity:1;translate:0 0;filter:blur(0)}
+    .reveal.d2{transition-delay:.11s}.reveal.d3{transition-delay:.23s}.reveal.d4{transition-delay:.35s}.reveal.d5{transition-delay:.47s}
 
     /* Persistent field controls */
     .field-hud{position:fixed;inset:0;z-index:90;pointer-events:none;color:var(--paper)}
     .hud-index{position:absolute;left:clamp(.7rem,1.7vw,1.6rem);top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:.6rem;writing-mode:vertical-rl;font:500 var(--small-size)/1 "IBM Plex Mono",monospace;letter-spacing:.16em;text-transform:uppercase;text-shadow:0 1px 3px rgba(0,0,0,.45)}
-    .hud-index strong{font-size:clamp(1rem,1.8vw,1.5rem);font-weight:400;letter-spacing:0}.hud-index i{display:block;width:1px;height:clamp(3rem,12vh,7rem);background:var(--signal)}
+    .hud-index strong{font-size:clamp(1rem,1.8vw,1.5rem);font-weight:400;letter-spacing:0}
+    .hud-index i{display:block;width:1px;height:clamp(3rem,12vh,7rem);background:var(--signal)}
     .hud-controls{position:absolute;right:clamp(.7rem,1.7vw,1.6rem);bottom:clamp(.7rem,1.7vw,1.6rem);display:flex;align-items:center;gap:.45rem;pointer-events:auto}
     .hud-button{height:2.6rem;min-width:2.6rem;border:1px solid rgba(238,232,213,.46);border-radius:0;background:rgba(8,19,15,.72);backdrop-filter:blur(10px);display:grid;place-items:center;padding:0 .72rem;font:500 .67rem/1 "IBM Plex Mono",monospace;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;transition:background .2s,color .2s,border-color .2s}
-    .hud-button:hover{background:var(--paper);color:var(--ink);border-color:var(--paper)}.hud-button:disabled{opacity:.3;cursor:not-allowed}
+    .hud-button:hover{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+    .hud-button:disabled{opacity:.3;cursor:not-allowed}
     .sound-button[aria-pressed="true"]{border-color:var(--wattle);color:var(--wattle)}
     .shortcut-hint{position:absolute;right:clamp(.7rem,1.7vw,1.6rem);top:clamp(.7rem,1.7vw,1.6rem);font:500 .58rem/1 "IBM Plex Mono",monospace;letter-spacing:.12em;text-transform:uppercase;opacity:.75;text-shadow:0 1px 3px rgba(0,0,0,.5)}
-    .progress{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(238,232,213,.18)}.progress span{display:block;height:100%;width:calc((var(--slide-index) + 1) / 9 * 100%);background:var(--wattle);transition:width .5s var(--ease)}
+    .progress{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(238,232,213,.18)}
+    .progress span{display:block;height:100%;width:11.1%;background:var(--wattle);transition:width .55s var(--ease)}
 
     /* Shared control language */
     .survey-range{--fill:50%;appearance:none;width:100%;height:1.6rem;background:transparent;cursor:ew-resize}
-    .survey-range::-webkit-slider-runnable-track{height:2px;background:linear-gradient(90deg,var(--signal) 0 var(--fill),rgba(16,35,28,.25) var(--fill) 100%)}
-    .survey-range::-webkit-slider-thumb{appearance:none;width:1.15rem;height:1.15rem;margin-top:-.48rem;border:2px solid var(--paper);border-radius:50%;background:var(--signal);box-shadow:0 0 0 2px var(--signal)}
-    .paper-field .survey-range::-webkit-slider-thumb{border-color:var(--paper)}
-    .survey-range::-moz-range-track{height:2px;background:rgba(238,232,213,.3)}.survey-range::-moz-range-progress{height:2px;background:var(--signal)}.survey-range::-moz-range-thumb{width:1.15rem;height:1.15rem;border:2px solid var(--paper);border-radius:50%;background:var(--signal)}
+    .survey-range::-webkit-slider-runnable-track{height:2px;background:linear-gradient(90deg,var(--signal) 0 var(--fill),rgba(238,232,213,.28) var(--fill) 100%)}
+    .paper-field .survey-range::-webkit-slider-runnable-track{background:linear-gradient(90deg,var(--signal) 0 var(--fill),rgba(16,35,28,.25) var(--fill) 100%)}
+    .survey-range::-webkit-slider-thumb{appearance:none;width:1.15rem;height:1.15rem;margin-top:-.48rem;border:2px solid var(--paper);border-radius:50%;background:var(--signal);box-shadow:0 0 0 2px var(--signal);transition:transform .18s var(--ease-settle)}
+    .survey-range:active::-webkit-slider-thumb{transform:scale(1.22)}
+    .survey-range::-moz-range-track{height:2px;background:rgba(238,232,213,.3)}
+    .survey-range::-moz-range-progress{height:2px;background:var(--signal)}
+    .survey-range::-moz-range-thumb{width:1.15rem;height:1.15rem;border:2px solid var(--paper);border-radius:50%;background:var(--signal)}
     .range-labels{display:flex;justify-content:space-between;gap:1rem;margin-top:.25rem;font:500 var(--small-size)/1 "IBM Plex Mono",monospace;letter-spacing:.11em;text-transform:uppercase}
 
-    /* 01 — Opening observation */
+    /* ── 01 — Opening observation ─────────────────────────────────── */
     .opening .photo-bg{filter:saturate(.75) brightness(.72)}
     .opening .photo-wash{background:linear-gradient(90deg,rgba(10,27,20,.94) 0%,rgba(10,27,20,.7) 39%,rgba(10,27,20,.12) 72%),linear-gradient(0deg,rgba(8,22,17,.75),transparent 58%)}
-    .opening-contours{position:absolute;inset:-18%;z-index:-1;opacity:.2;animation:contourFloat 28s linear infinite;pointer-events:none}
+    .opening-contours{position:absolute;inset:-14%;z-index:-1;opacity:.2;pointer-events:none;will-change:transform}
+    .opening.is-active .opening-contours{animation:contourFloat 34s ease-in-out infinite alternate}
     .opening-copy{position:absolute;left:clamp(2.9rem,7vw,7.5rem);bottom:clamp(3.8rem,10vh,7rem);width:min(47rem,52vw);z-index:3}
     .opening-copy h1{margin:.45rem 0 0;font:400 var(--title-size)/.7 "DM Serif Display",serif;letter-spacing:-.065em}
     .opening-copy h1 span{display:block;font:500 .33em/1.3 "Barlow Condensed",sans-serif;letter-spacing:.15em;color:rgba(238,232,213,.86)}
-    .opening-subtitle{display:flex;align-items:center;gap:1rem;margin-top:1rem;font-size:clamp(1rem,1.8vw,1.5rem);letter-spacing:.07em;text-transform:uppercase}.opening-subtitle::before{content:"";width:clamp(2rem,5vw,4.5rem);height:2px;background:var(--signal)}
-    .field-photo{--lens-x:63%;--lens-y:56%;position:absolute;right:clamp(2.8rem,5vw,5.5rem);top:50%;transform:translateY(-50%) rotate(.5deg);width:min(39vw,67vh);aspect-ratio:1;z-index:2;overflow:hidden;border:1px solid rgba(238,232,213,.6);box-shadow:0 1.2rem 4rem rgba(0,0,0,.34);cursor:crosshair;background:var(--night);touch-action:none}
-    .field-photo::before{content:"PLATE 01 · UNCATALOGUED OVINE";position:absolute;z-index:5;left:.75rem;top:.75rem;padding:.35rem .45rem;background:rgba(238,232,213,.9);color:var(--ink);font:500 .58rem/1 "IBM Plex Mono",monospace;letter-spacing:.1em}
-    .field-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.field-photo .dim-photo{filter:saturate(.45) brightness(.34) contrast(1.18)}.field-photo .focus-photo{clip-path:circle(clamp(4.5rem,9vw,8rem) at var(--lens-x) var(--lens-y));filter:saturate(.9) brightness(1.03);transition:clip-path .08s linear}
-    .field-lens{position:absolute;z-index:4;left:var(--lens-x);top:var(--lens-y);width:clamp(9rem,18vw,16rem);aspect-ratio:1;border:1px solid rgba(238,232,213,.85);border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;transition:left .08s linear,top .08s linear;box-shadow:0 0 0 1px rgba(0,0,0,.2)}
-    .field-lens::before,.field-lens::after{content:"";position:absolute;background:rgba(237,194,76,.85)}.field-lens::before{width:120%;height:1px;left:-10%;top:50%}.field-lens::after{height:120%;width:1px;top:-10%;left:50%}.field-lens i{position:absolute;inset:15%;border:1px dashed rgba(238,232,213,.66);border-radius:50%;animation:slowSpin 18s linear infinite}
-    .field-photo.is-found{border-color:var(--wattle)}.field-photo.is-found::after{content:"SPECIMEN LOCKED";position:absolute;right:.75rem;bottom:.75rem;z-index:5;color:var(--wattle);font:500 .62rem/1 "IBM Plex Mono",monospace;letter-spacing:.13em}
-    .focus-copy{position:absolute;right:clamp(2.8rem,5vw,5.5rem);bottom:clamp(1rem,2.4vh,1.8rem);z-index:4;text-align:right;color:var(--wattle)}
+    .opening-subtitle{display:flex;align-items:center;gap:1rem;margin-top:1rem;font-size:clamp(1rem,1.8vw,1.5rem);letter-spacing:.07em;text-transform:uppercase}
+    .opening-subtitle::before{content:"";width:clamp(2rem,5vw,4.5rem);height:2px;background:var(--signal)}
 
-    /* 02 — National range */
-    .range-slide{background:#183328}.range-slide .photo-bg{filter:saturate(.5) brightness(.27);opacity:.7}.range-slide .photo-wash{background:linear-gradient(90deg,rgba(9,24,18,.74),rgba(9,24,18,.08))}
-    .range-heading{position:absolute;left:clamp(2.9rem,7vw,7.5rem);top:clamp(3.3rem,9vh,6.5rem);z-index:4;max-width:30rem}
-    .range-heading p{max-width:22rem;margin:.9rem 0 0;font-size:var(--body-size);line-height:1.12;letter-spacing:.035em}
-    .map-sheet{position:absolute;right:clamp(2.3rem,4vw,4.5rem);top:clamp(3.1rem,8vh,5.5rem);bottom:clamp(3.4rem,8vh,5rem);width:min(66vw,62rem);background:var(--paper);color:var(--ink);clip-path:polygon(1% 0,100% 1%,99% 99%,0 100%);box-shadow:0 1.5rem 4rem rgba(0,0,0,.38);padding:clamp(1rem,2.5vw,2.4rem);display:grid;grid-template-columns:1fr minmax(12rem,28%);gap:clamp(1rem,2vw,2rem)}
-    .map-visual{position:relative;min-width:0;min-height:0}.australia-map{width:100%;height:100%;overflow:visible}.map-outline{fill:#d7cfb9;stroke:var(--ink);stroke-width:5}.state-line{fill:none;stroke:rgba(16,35,28,.38);stroke-width:2;stroke-dasharray:8 8}.road-route{fill:none;stroke:var(--signal);stroke-width:7;stroke-linecap:round;stroke-dasharray:0 100;filter:drop-shadow(0 2px 0 rgba(255,255,255,.25))}.route-base{fill:none;stroke:rgba(16,35,28,.2);stroke-width:7;stroke-linecap:round;stroke-dasharray:2 8}.route-marker{fill:var(--wattle);stroke:var(--ink);stroke-width:4}.sighting{fill:var(--paper);stroke:var(--ink);stroke-width:3;transition:fill .25s,transform .25s;transform-box:fill-box;transform-origin:center}.sighting.is-lit{fill:var(--signal);transform:scale(1.3)}.map-label{font:500 17px "IBM Plex Mono",monospace;letter-spacing:.04em;fill:var(--ink)}
-    .map-ledger{border-left:1px solid rgba(16,35,28,.35);padding-left:clamp(.8rem,1.7vw,1.5rem);display:flex;flex-direction:column;justify-content:space-between;min-width:0}.map-ledger h3{margin:0;font:400 clamp(1.8rem,3.2vw,3rem)/.9 "DM Serif Display",serif}.map-ledger p{margin:.5rem 0 0;font-size:clamp(.82rem,1.2vw,1rem);line-height:1.15}.route-control{margin-top:auto}.route-reading{display:block;margin-bottom:.7rem;color:var(--signal)}
+    .field-photo{--lens-x:63%;--lens-y:56%;--lens-r:clamp(4.6rem,9vw,8rem);
+      position:absolute;right:clamp(2.8rem,5vw,5.5rem);top:50%;transform:translateY(-50%) rotate(.5deg);
+      width:min(39vw,67vh);aspect-ratio:1;z-index:2;overflow:hidden;border:1px solid rgba(238,232,213,.6);
+      box-shadow:0 1.2rem 4rem rgba(0,0,0,.34);cursor:crosshair;background:var(--night);touch-action:none;
+      transition:--lens-x .1s linear,--lens-y .1s linear,border-color .5s var(--ease),box-shadow .5s var(--ease)}
+    .field-photo::before{content:"PLATE 01 · UNCATALOGUED OVINE";position:absolute;z-index:6;left:.75rem;top:.75rem;padding:.35rem .45rem;background:rgba(238,232,213,.9);color:var(--ink);font:500 .58rem/1 "IBM Plex Mono",monospace;letter-spacing:.1em}
+    .field-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+    .field-photo .dim-photo{filter:saturate(.45) brightness(.34) contrast(1.18)}
+    .field-photo .focus-photo{clip-path:circle(var(--lens-r) at var(--lens-x) var(--lens-y));filter:saturate(.95) brightness(1.06) contrast(1.04)}
+    .field-lens{position:absolute;z-index:4;left:var(--lens-x);top:var(--lens-y);width:clamp(9.2rem,18vw,16rem);aspect-ratio:1;border:1px solid rgba(238,232,213,.85);border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.2)}
+    .field-lens::before,.field-lens::after{content:"";position:absolute;background:rgba(237,194,76,.85)}
+    .field-lens::before{width:120%;height:1px;left:-10%;top:50%}
+    .field-lens::after{height:120%;width:1px;top:-10%;left:50%}
+    .field-lens i{position:absolute;inset:15%;border:1px dashed rgba(238,232,213,.66);border-radius:50%;animation:slowSpin 18s linear infinite}
+    .field-lens u{position:absolute;inset:-6%;border:2px solid var(--wattle);border-radius:50%;opacity:0;transform:scale(1.45)}
+    .field-photo.is-found{border-color:var(--wattle);box-shadow:0 1.2rem 4rem rgba(0,0,0,.34),0 0 0 1px var(--wattle)}
+    .field-photo.is-found .field-lens u{animation:lockRing .75s var(--ease) forwards}
+    .field-photo.is-found::after{content:"SPECIMEN LOCKED";position:absolute;right:.75rem;bottom:.75rem;z-index:6;color:var(--wattle);font:500 .62rem/1 "IBM Plex Mono",monospace;letter-spacing:.13em;animation:stampIn .5s .18s var(--ease) both}
+    .focus-copy{position:absolute;right:clamp(2.8rem,5vw,5.5rem);bottom:clamp(4.6rem,9vh,5.6rem);z-index:4;text-align:right;color:var(--wattle)}
+    .focus-copy.is-hunting{animation:softPulse 2.6s ease-in-out infinite}
 
-    /* 03 — Gradient apparatus */
+    /* ── 02 — National range ──────────────────────────────────────── */
+    .range-slide{background:#183328}
+    .range-slide .photo-bg{filter:saturate(.5) brightness(.27);opacity:.7}
+    .range-slide .photo-wash{background:linear-gradient(90deg,rgba(9,24,18,.86),rgba(9,24,18,.08))}
+    .range-heading{position:absolute;left:clamp(2.4rem,5vw,5rem);top:clamp(3.3rem,9vh,6.5rem);z-index:4;width:min(24rem,26vw)}
+    .range-heading p{margin:.9rem 0 0;font-size:var(--body-size);line-height:1.12;letter-spacing:.035em}
+    .map-sheet{position:absolute;right:clamp(2.3rem,4vw,4.5rem);top:clamp(3.1rem,8vh,5.5rem);bottom:clamp(3.4rem,8vh,5rem);left:min(30rem,33vw);background:var(--paper);color:var(--ink);clip-path:polygon(1% 0,100% 1%,99% 99%,0 100%);box-shadow:0 1.5rem 4rem rgba(0,0,0,.38);padding:clamp(1rem,2.2vw,2.2rem);display:grid;grid-template-columns:1fr minmax(11rem,26%);gap:clamp(1rem,2vw,2rem)}
+    .map-visual{position:relative;min-width:0;min-height:0}
+    .australia-map{width:100%;height:100%;overflow:visible}
+    .map-outline{fill:#d7cfb9;stroke:var(--ink);stroke-width:4;stroke-linejoin:round}
+    .state-line{fill:none;stroke:rgba(16,35,28,.34);stroke-width:1.8;stroke-dasharray:7 7}
+    .range-band{fill:rgba(102,135,120,.34);stroke:none}
+    .route-base{fill:none;stroke:rgba(16,35,28,.22);stroke-width:6;stroke-linecap:round;stroke-dasharray:2 7}
+    .road-route{fill:none;stroke:var(--signal);stroke-width:6;stroke-linecap:round;stroke-dasharray:0 100}
+    .sighting{fill:var(--paper);stroke:var(--ink);stroke-width:2.6;transition:fill .3s var(--ease),r .35s var(--ease-settle)}
+    .sighting.is-lit{fill:var(--signal)}
+    .sighting-ping{fill:none;stroke:var(--signal);stroke-width:2.5;opacity:0}
+    .sighting-ping.is-pinging{animation:ping .85s var(--ease) 1}
+    .survey-vehicle{transition:opacity .3s}
+    .vehicle-body{fill:var(--wattle);stroke:var(--ink);stroke-width:3}
+    .vehicle-flag{fill:none;stroke:var(--ink);stroke-width:2.5}
+    .map-label{font:500 16px "IBM Plex Mono",monospace;letter-spacing:.04em;fill:rgba(16,35,28,.75)}
+    .map-ledger{border-left:1px solid rgba(16,35,28,.35);padding-left:clamp(.8rem,1.7vw,1.5rem);display:flex;flex-direction:column;justify-content:space-between;min-width:0}
+    .map-ledger h3{margin:0;font:400 clamp(1.6rem,2.8vw,2.6rem)/.9 "DM Serif Display",serif}
+    .map-ledger p{margin:.5rem 0 0;font-size:clamp(.8rem,1.1vw,.98rem);line-height:1.15}
+    .route-control{margin-top:auto}
+    .route-reading{display:block;margin-bottom:.7rem;color:var(--signal)}
+
+    /* ── 03 — Gradient apparatus ──────────────────────────────────── */
     .gradient-slide{background:var(--paper);color:var(--ink)}
     .gradient-grid{position:absolute;inset:0;opacity:.18;background-image:linear-gradient(rgba(16,35,28,.24) 1px,transparent 1px),linear-gradient(90deg,rgba(16,35,28,.24) 1px,transparent 1px);background-size:clamp(2.5rem,7vw,7rem) clamp(2.5rem,7vw,7rem)}
-    .gradient-heading{position:absolute;left:clamp(2.9rem,7vw,7.5rem);top:clamp(3.2rem,8vh,5.7rem);z-index:3;max-width:34rem}.gradient-heading p{max-width:23rem;margin:.9rem 0 0;font-size:var(--body-size);line-height:1.12}
-    .rig-wrap{position:absolute;left:clamp(2.9rem,7vw,7.5rem);right:clamp(2.9rem,5vw,5.5rem);top:34%;bottom:clamp(4rem,10vh,6.8rem);display:grid;grid-template-columns:1fr minmax(15rem,32%);gap:clamp(1rem,3vw,3rem);align-items:end}
-    .rig-stage{position:relative;align-self:stretch;border-top:2px solid var(--ink);border-bottom:2px solid var(--ink);background:rgba(255,255,255,.22);overflow:hidden}.rig-stage::before{content:"CROSS-SLOPE STABILITY APPARATUS · AU–31";position:absolute;left:.8rem;top:.7rem;z-index:2;font:500 .58rem/1 "IBM Plex Mono",monospace;letter-spacing:.11em}.rig-stage canvas{width:100%;height:100%;display:block}
-    .rig-control{padding-bottom:.5rem}.rig-reading{font:400 clamp(3.8rem,7vw,7rem)/.8 "DM Serif Display",serif;color:var(--signal);margin:.5rem 0 1rem}.rig-reading small{font:500 .18em/1 "IBM Plex Mono",monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--ink)}.rig-status{margin-top:.9rem;padding-top:.8rem;border-top:1px solid rgba(16,35,28,.35);color:var(--ink)}
+    .gradient-heading{position:absolute;left:clamp(2.9rem,7vw,7.5rem);top:clamp(3.2rem,8vh,5.7rem);z-index:3;max-width:34rem}
+    .gradient-heading p{max-width:23rem;margin:.9rem 0 0;font-size:var(--body-size);line-height:1.12}
+    .rig-wrap{position:absolute;left:clamp(2.9rem,7vw,7.5rem);right:clamp(2.9rem,5vw,5.5rem);top:33%;bottom:clamp(4rem,10vh,6.8rem);display:grid;grid-template-columns:1fr minmax(15rem,30%);gap:clamp(1rem,3vw,3rem);align-items:end}
+    .rig-stage{position:relative;align-self:stretch;border-top:2px solid var(--ink);border-bottom:2px solid var(--ink);background:rgba(255,255,255,.22);overflow:hidden}
+    .rig-stage::before{content:"CROSS-SLOPE STABILITY APPARATUS · AU–31";position:absolute;left:.8rem;top:.7rem;z-index:2;font:500 .58rem/1 "IBM Plex Mono",monospace;letter-spacing:.11em}
+    .rig-stage canvas{width:100%;height:100%;display:block}
+    .rig-control{padding-bottom:.5rem}
+    .rig-reading{font:400 clamp(3.4rem,6.4vw,6.4rem)/.8 "DM Serif Display",serif;color:var(--signal);margin:.5rem 0 1rem;font-variant-numeric:tabular-nums}
+    .rig-reading small{font:500 .19em/1 "IBM Plex Mono",monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--ink)}
+    .rig-status{margin-top:.9rem;padding-top:.8rem;border-top:1px solid rgba(16,35,28,.35);color:var(--ink);transition:color .3s}
+    .rig-status.is-level{color:var(--signal)}
+    .rig-status.is-level::after{content:"";display:inline-block;width:.5rem;height:.5rem;margin-left:.5rem;border-radius:50%;background:var(--signal);animation:softPulse 1.6s ease-in-out infinite;vertical-align:baseline}
 
-    /* 04 — Anatomical scan */
-    .anatomy-slide{background:#10261e}.anatomy-slide .photo-wash{background:radial-gradient(circle at 65% 42%,rgba(102,135,120,.28),transparent 42%),linear-gradient(90deg,rgba(7,18,14,.95),rgba(7,18,14,.12))}
-    .anatomy-heading{position:absolute;left:clamp(2.9rem,7vw,7.5rem);top:clamp(3.2rem,8vh,5.7rem);z-index:6;max-width:30rem}.anatomy-heading p{max-width:22rem;margin:.9rem 0 0;font-size:var(--body-size);line-height:1.12}
-    .anatomy-stage{--scan:54%;position:absolute;right:clamp(2rem,4vw,4rem);top:clamp(3.2rem,7vh,5rem);bottom:clamp(4.4rem,10vh,6.5rem);width:min(66vw,61rem);overflow:hidden;border:1px solid rgba(238,232,213,.42);background:rgba(4,12,9,.46)}
-    .anatomy-stage>img{position:absolute;right:0;bottom:-7%;height:108%;width:auto;max-width:88%;object-fit:contain;filter:sepia(.08) saturate(.72)}
-    .scan-overlay{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--scan)) 0 0);background:rgba(237,194,76,.035);border-right:2px solid var(--wattle);overflow:hidden}.scan-overlay img{position:absolute;right:0;bottom:-7%;height:108%;width:auto;max-width:88%;object-fit:contain;filter:grayscale(1) sepia(1) hue-rotate(90deg) saturate(.7) brightness(1.4)}
-    .scan-overlay svg{position:absolute;inset:0;width:100%;height:100%}.measure-line{stroke:var(--signal);stroke-width:2;fill:none;stroke-dasharray:8 7}.measure-text{fill:var(--paper);font:500 15px "IBM Plex Mono",monospace;letter-spacing:.05em}.scan-beam{position:absolute;left:var(--scan);top:0;bottom:0;width:4rem;transform:translateX(-50%);background:linear-gradient(90deg,transparent,rgba(237,194,76,.14),transparent);pointer-events:none}
-    .anatomy-control{position:absolute;left:clamp(2.9rem,7vw,7.5rem);bottom:clamp(3rem,7vh,4.5rem);width:min(28rem,36vw);z-index:7}.anatomy-stat{display:grid;grid-template-columns:1fr 1fr;gap:.7rem;margin-bottom:.8rem}.anatomy-stat span{padding-top:.55rem;border-top:1px solid rgba(238,232,213,.36)}.anatomy-stat b{display:block;color:var(--wattle);font:400 clamp(1.4rem,2.7vw,2.4rem)/1 "DM Serif Display",serif}
+    /* ── 04 — Anatomical scan ─────────────────────────────────────── */
+    .anatomy-slide{background:#10261e}
+    .anatomy-slide .photo-wash{background:radial-gradient(circle at 68% 46%,rgba(102,135,120,.26),transparent 46%),linear-gradient(90deg,rgba(7,18,14,.95),rgba(7,18,14,.1))}
+    .anatomy-heading{position:absolute;left:clamp(2.9rem,7vw,7.5rem);top:clamp(3.2rem,8vh,5.7rem);z-index:6;max-width:28rem}
+    .anatomy-heading p{max-width:22rem;margin:.9rem 0 0;font-size:var(--body-size);line-height:1.12}
+    .anatomy-stage{--scan:54;position:absolute;right:clamp(1.5rem,3vw,3.5rem);top:clamp(2.6rem,6vh,4rem);bottom:clamp(4.4rem,10vh,6.5rem);width:min(56vw,52rem);border:1px solid rgba(238,232,213,.36);background:rgba(4,12,9,.5);transition:--scan .12s linear}
+    .anatomy-stage svg{width:100%;height:100%;display:block}
+    .plate-base{opacity:.9}
+    .plate-scan{filter:grayscale(1) brightness(1.5) contrast(.95) sepia(1) hue-rotate(150deg) saturate(1.8)}
+    .plate-grid{fill:none;stroke:rgba(198,209,204,.16);stroke-width:1.4}
+    .scan-window{x:60px;width:calc(var(--scan) * 11.4px)}
+    .beam-line{fill:url(#beam-grad);x:calc(60px + var(--scan) * 11.4px - 34px);width:68px}
+    .beam-edge{stroke:var(--wattle);stroke-width:2.5;x1:calc(60px + var(--scan) * 11.4px);x2:calc(60px + var(--scan) * 11.4px)}
+    .anatomy-slide.is-active .beam-edge{animation:beamFlicker 3.4s ease-in-out infinite}
+    .note{opacity:0;transition:opacity .45s var(--ease)}
+    .note.is-read{opacity:1}
+    .measure-line{stroke:var(--signal);stroke-width:3;fill:none;stroke-dasharray:11 9}
+    .measure-cap{stroke:var(--signal);stroke-width:3.5;fill:none}
+    .measure-datum{stroke:rgba(237,194,76,.6);stroke-width:2;fill:none;stroke-dasharray:9 11}
+    .measure-dot{fill:var(--wattle)}
+    .measure-text{fill:var(--paper);font:500 22px "IBM Plex Mono",monospace;letter-spacing:.03em}
+    .measure-text.key{fill:var(--wattle)}
+    .anatomy-control{position:absolute;left:clamp(2.9rem,7vw,7.5rem);bottom:clamp(3rem,7vh,4.5rem);width:min(26rem,32vw);z-index:7}
+    .anatomy-stat{display:grid;grid-template-columns:1fr 1fr;gap:.7rem;margin-bottom:.8rem}
+    .anatomy-stat span{padding-top:.55rem;border-top:1px solid rgba(238,232,213,.36)}
+    .anatomy-stat b{display:block;color:var(--wattle);font:400 clamp(1.4rem,2.7vw,2.4rem)/1 "DM Serif Display",serif}
 
-    /* 05 — Mirrored subspecies */
+    /* ── 05 — Mirrored subspecies ─────────────────────────────────── */
     .subspecies-slide{background:var(--paper);color:var(--ink)}
     .subspecies-slide::before{content:"";position:absolute;inset:0;background:linear-gradient(105deg,#ded6c1 0 49.8%,#1a332a 50.2% 100%);z-index:-2}
-    .subspecies-heading{position:absolute;left:50%;top:clamp(2.4rem,6vh,4rem);transform:translateX(-50%);z-index:6;text-align:center;width:90%}.subspecies-heading .section-title{font-size:clamp(2rem,4.5vw,4.2rem);color:transparent;background:linear-gradient(90deg,var(--ink) 0 49.6%,var(--paper) 50.4% 100%);background-clip:text;-webkit-background-clip:text}
-    .population-stage{position:absolute;inset:clamp(6rem,16vh,10rem) clamp(2.5rem,6vw,6rem) clamp(4.6rem,11vh,7rem);display:grid;grid-template-columns:1fr 1fr;gap:clamp(2rem,6vw,7rem)}
-    .population{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden}.population:last-child{color:var(--paper)}.population img{width:min(24vw,39vh);height:auto;max-height:68%;object-fit:contain;filter:sepia(.15) saturate(.72) drop-shadow(0 .8rem 1rem rgba(7,18,14,.24));transition:opacity .5s var(--ease),transform .7s var(--ease)}.population.is-muted img{opacity:.3;transform:scale(.92)}.population:last-child img{transform:scaleX(-1)}.population:last-child.is-muted img{transform:scaleX(-1) scale(.92)}
-    .population-copy{position:absolute;left:0;right:0;bottom:.2rem;text-align:center}.population-copy b{display:block;font:400 clamp(1.3rem,2.4vw,2.2rem)/1 "DM Serif Display",serif}.population-copy span{font:500 var(--small-size)/1.4 "IBM Plex Mono",monospace;letter-spacing:.11em;text-transform:uppercase}
-    .orbit-ring{position:absolute;width:min(38vw,55vh);aspect-ratio:1;border:1px dashed currentColor;border-radius:50%;opacity:.24;animation:slowSpin 22s linear infinite}.orbit-ring::after{content:"";position:absolute;left:50%;top:-.28rem;width:.55rem;aspect-ratio:1;border-radius:50%;background:var(--signal)}
-    .population-toggle{position:absolute;left:50%;bottom:clamp(1.2rem,3vh,2rem);transform:translateX(-50%);z-index:7;border:1px solid var(--ink);background:var(--paper);color:var(--ink);padding:.8rem 1rem;min-width:min(24rem,72vw);font:500 var(--small-size)/1 "IBM Plex Mono",monospace;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;box-shadow:.45rem .45rem 0 var(--signal);transition:transform .2s}.population-toggle:active{transform:translate(calc(-50% + .25rem),.25rem);box-shadow:.2rem .2rem 0 var(--signal)}
+    .subspecies-heading{position:absolute;left:50%;top:clamp(2rem,5vh,3.4rem);transform:translateX(-50%);z-index:6;text-align:center;width:90%}
+    .subspecies-heading .eyebrow{color:var(--signal);margin-bottom:1.6rem}
+    .subspecies-heading .section-title{font-size:clamp(1.9rem,4.2vw,3.9rem);color:transparent;background:linear-gradient(90deg,var(--ink) 0 49.6%,var(--paper) 50.4% 100%);background-clip:text;-webkit-background-clip:text}
+    .population-stage{position:absolute;inset:clamp(7rem,19vh,11rem) clamp(2.5rem,6vw,6rem) clamp(4.6rem,11vh,7rem);display:grid;grid-template-columns:1fr 1fr;gap:clamp(2rem,6vw,7rem)}
+    .population{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;transition:opacity .5s var(--ease)}
+    .population:last-child{color:var(--paper)}
+    /* the specimen box carries the artwork's own proportions, so the
+       ground line can be pinned to the hooves at a true 31.4° */
+    .specimen-box{position:relative;z-index:2;width:min(21vw,34vh);max-height:62%;aspect-ratio:387/686;transition:opacity .5s var(--ease),transform .8s var(--ease)}
+    .specimen-box img{width:100%;height:100%;object-fit:contain;filter:sepia(.15) saturate(.72) drop-shadow(0 .8rem 1rem rgba(7,18,14,.24));transition:opacity .5s var(--ease),filter .5s var(--ease)}
+    .population:last-child .specimen-box{transform:scaleX(-1)}
+    .population.is-muted .specimen-box{transform:scale(.9)}
+    .population:last-child.is-muted .specimen-box{transform:scaleX(-1) scale(.9)}
+    .population.is-muted .specimen-box img{opacity:.42;filter:sepia(.15) saturate(.28) blur(1px)}
+    .population.is-muted .ground-line{opacity:.32}
+    .ground-line{position:absolute;left:48%;top:88%;width:180%;height:0;border-top:2px solid rgba(16,35,28,.55);transform:translate(-50%,-50%) rotate(-31.4deg);pointer-events:none;transition:opacity .5s var(--ease)}
+    .population:last-child .ground-line{border-top-color:rgba(238,232,213,.5)}
+    .ground-line::after{content:"";position:absolute;left:78%;top:-7px;width:0;height:0;border-top:7px solid transparent;border-bottom:7px solid transparent;border-left:13px solid var(--signal)}
+    .population-copy{position:absolute;left:0;right:0;bottom:.2rem;text-align:center;transition:opacity .5s var(--ease)}
+    .population-copy b{display:block;font:400 clamp(1.3rem,2.4vw,2.2rem)/1 "DM Serif Display",serif}
+    .population-copy span{font:500 var(--small-size)/1.4 "IBM Plex Mono",monospace;letter-spacing:.11em;text-transform:uppercase}
+    .orbit-ring{position:absolute;width:min(34vw,50vh);aspect-ratio:1;border:1px dashed currentColor;border-radius:50%;opacity:.22;animation:slowSpin 24s linear infinite}
+    .population:last-child .orbit-ring{animation-direction:reverse}
+    .orbit-ring::after{content:"";position:absolute;left:50%;top:-.3rem;margin-left:-.3rem;width:.6rem;aspect-ratio:1;border-radius:50%;background:var(--signal)}
+    .population-toggle{position:absolute;left:50%;bottom:clamp(1.2rem,3vh,2rem);transform:translateX(-50%);z-index:7;border:1px solid var(--ink);background:var(--paper);color:var(--ink);padding:.8rem 1rem;min-width:min(24rem,72vw);font:500 var(--small-size)/1 "IBM Plex Mono",monospace;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;box-shadow:.45rem .45rem 0 var(--signal);transition:transform .18s var(--ease),box-shadow .18s var(--ease)}
+    .population-toggle:hover{transform:translate(calc(-50% - .1rem),-.1rem);box-shadow:.6rem .6rem 0 var(--signal)}
+    .population-toggle:active{transform:translate(calc(-50% + .25rem),.25rem);box-shadow:.2rem .2rem 0 var(--signal)}
 
-    /* 06 — Permitted movement */
-    .movement-slide{background:#0b1d17}.movement-slide .photo-bg{filter:saturate(.45) brightness(.2);opacity:.7}.movement-slide .photo-wash{background:radial-gradient(circle at 64% 52%,rgba(102,135,120,.24),transparent 44%),linear-gradient(90deg,rgba(7,19,14,.96),rgba(7,19,14,.1))}
-    .movement-heading{position:absolute;left:clamp(2.9rem,7vw,7.5rem);top:clamp(3.2rem,8vh,5.7rem);z-index:4;max-width:31rem}.movement-heading p{max-width:22rem;margin:.9rem 0 0;font-size:var(--body-size);line-height:1.12}
-    .mountain-plan{position:absolute;right:clamp(2rem,5vw,5rem);top:50%;transform:translateY(-50%);width:min(58vw,75vh);aspect-ratio:1}.mountain-plan svg{width:100%;height:100%}.topo{fill:none;stroke:rgba(238,232,213,.28);stroke-width:2}.topo.hot{stroke:var(--wattle);stroke-width:3;stroke-dasharray:8 10;animation:dash 18s linear infinite}.route-sheep{position:absolute;left:50%;top:9%;width:clamp(3.2rem,7vw,6rem);transform:translate(-50%,-50%);filter:sepia(.2);transition:all .85s var(--ease)}.movement-slide[data-route="around"] .route-sheep{animation:orbitSheep 8s linear infinite}.movement-slide[data-route="up"] .route-sheep{left:49%;top:34%;transform:translate(-50%,-50%) rotate(-27deg)}.movement-slide[data-route="down"] .route-sheep{left:49%;top:76%;transform:translate(-50%,-50%) rotate(27deg)}
-    .route-status{position:absolute;left:clamp(2.9rem,7vw,7.5rem);bottom:clamp(4.8rem,12vh,7.2rem);z-index:6;width:min(29rem,38vw)}.route-status strong{display:block;margin:.35rem 0;font:400 clamp(2.4rem,5vw,4.7rem)/.9 "DM Serif Display",serif;color:var(--wattle)}.route-status[data-state="unsafe"] strong{color:var(--signal)}
+    /* ── 06 — Permitted movement ──────────────────────────────────── */
+    .movement-slide{background:#0b1d17}
+    .movement-slide .photo-bg{filter:saturate(.45) brightness(.2);opacity:.7}
+    .movement-slide .photo-wash{background:radial-gradient(circle at 66% 52%,rgba(102,135,120,.24),transparent 46%),linear-gradient(90deg,rgba(7,19,14,.96),rgba(7,19,14,.1))}
+    .movement-heading{position:absolute;left:clamp(2.9rem,7vw,7.5rem);top:clamp(3.2rem,8vh,5.7rem);z-index:4;max-width:31rem}
+    .movement-heading p{max-width:22rem;margin:.9rem 0 0;font-size:var(--body-size);line-height:1.12}
+    .mountain-plan{position:absolute;right:clamp(1.5rem,4vw,4.5rem);top:50%;transform:translateY(-50%);width:min(56vw,80vh);aspect-ratio:1}
+    .mountain-plan svg{width:100%;height:100%;display:block;overflow:visible}
+    .topo{fill:none;stroke:rgba(238,232,213,.24);stroke-width:2}
+    .topo.hot{stroke:var(--wattle);stroke-width:3;stroke-dasharray:9 9;transition:stroke .4s var(--ease),opacity .4s var(--ease)}
+    .movement-slide.is-active[data-route="around"] .topo.hot{animation:contourFlow 6s linear infinite}
+    .movement-slide:not([data-route="around"]) .topo.hot{stroke:rgba(238,232,213,.3);opacity:.6}
+    .summit-mark{fill:var(--paper);opacity:.75}
+    .summit-text{fill:rgba(238,232,213,.6);font:500 15px "IBM Plex Mono",monospace;letter-spacing:.08em;text-anchor:middle}
+    .vector-guide{fill:none;stroke:var(--signal);stroke-width:2.5;stroke-dasharray:8 8;opacity:0;transition:opacity .35s var(--ease)}
+    .vector-head{fill:var(--signal);opacity:0;transition:opacity .35s var(--ease)}
+    .movement-slide[data-route="up"] .guide-up,.movement-slide[data-route="up"] .head-up,
+    .movement-slide[data-route="down"] .guide-down,.movement-slide[data-route="down"] .head-down{opacity:1}
+    .reject-stamp{opacity:0;transform:rotate(-9deg);transition:opacity .3s var(--ease)}
+    .reject-stamp text{fill:var(--signal);font:500 20px "IBM Plex Mono",monospace;letter-spacing:.16em;text-anchor:middle}
+    .reject-stamp rect{fill:none;stroke:var(--signal);stroke-width:2.5}
+    .movement-slide:not([data-route="around"]).is-active .reject-stamp{opacity:1;animation:stampSlam .5s var(--ease-settle) both}
+    .plan-actor{offset-path:path("M166 306c5-80 67-146 151-151s146 58 137 139-59 148-141 145-152-53-147-133Z");offset-rotate:0deg;offset-distance:var(--travel,50%);transition:offset-distance .8s var(--ease)}
+    .movement-slide.is-active[data-route="around"] .plan-actor{animation:contourTravel 17s linear infinite;transition:none}
+    .plan-actor-inner{transform:translateY(var(--radial,0px)) rotate(var(--lean,0deg));transition:transform .8s var(--ease)}
+    .movement-slide[data-route="up"] .plan-actor-inner{--radial:-92px;--lean:-24deg;animation:struggle 1.1s ease-in-out infinite}
+    .movement-slide[data-route="down"] .plan-actor-inner{--radial:104px;--lean:24deg;animation:struggle 1.1s ease-in-out infinite}
+    .route-sheep{filter:brightness(1.12) saturate(.9) drop-shadow(0 6px 10px rgba(0,0,0,.5))}
+    .route-status{position:absolute;left:clamp(2.9rem,7vw,7.5rem);bottom:clamp(4.8rem,12vh,7.2rem);z-index:6;width:min(29rem,38vw)}
+    .route-status strong{display:block;margin:.35rem 0;font:400 clamp(2.4rem,5vw,4.7rem)/.9 "DM Serif Display",serif;color:var(--wattle);transition:color .3s}
+    .route-status[data-state="unsafe"] strong{color:var(--signal)}
+    .route-status .verdict{display:inline-block;transition:opacity .3s}
     .route-selector-wrap{position:absolute;left:clamp(2.9rem,7vw,7.5rem);bottom:clamp(1.5rem,4vh,2.8rem);z-index:6;width:min(29rem,38vw)}
 
-    /* 07 — Turn-angle risk */
+    /* ── 07 — Turn-angle risk ─────────────────────────────────────── */
     .risk-slide{background:#dcd4bf;color:var(--ink)}
     .risk-slide::before{content:"";position:absolute;inset:0;opacity:.2;background:repeating-linear-gradient(0deg,transparent 0 3rem,rgba(16,35,28,.22) calc(3rem + 1px) calc(3rem + 2px))}
-    .risk-heading{position:absolute;left:clamp(2.9rem,7vw,7.5rem);top:clamp(3.2rem,8vh,5.7rem);z-index:4;max-width:30rem}.risk-heading p{max-width:21rem;margin:.8rem 0 0;font-size:var(--body-size);line-height:1.12}
-    .risk-instrument{position:absolute;right:clamp(2rem,5vw,5rem);top:50%;transform:translateY(-50%);width:min(57vw,74vh);aspect-ratio:1;border:2px solid var(--ink);border-radius:50%;display:grid;place-items:center;background:rgba(238,232,213,.32)}.risk-instrument::before,.risk-instrument::after{content:"";position:absolute;inset:7%;border:1px solid rgba(16,35,28,.35);border-radius:50%}.risk-instrument::after{inset:22%;border-style:dashed}.risk-ticks{position:absolute;inset:3%;animation:slowSpin 40s linear infinite}.risk-ticks span{position:absolute;left:50%;top:0;width:1px;height:8%;background:var(--ink);transform-origin:50% 605%;transform:rotate(calc(var(--i) * 15deg))}.risk-needle{position:absolute;left:50%;bottom:50%;width:2px;height:42%;background:var(--signal);transform-origin:50% 100%;transform:rotate(calc(-90deg + var(--turn-angle,0) * 1deg));transition:transform .25s var(--ease)}.risk-needle::after{content:"";position:absolute;left:50%;top:-.35rem;transform:translateX(-50%);width:.7rem;aspect-ratio:1;border-radius:50%;background:var(--signal)}
-    .risk-specimen{width:32%;height:auto;filter:sepia(.12) saturate(.82) brightness(.78) contrast(1.18) drop-shadow(0 .6rem .9rem rgba(16,35,28,.24));transform:rotate(calc(var(--body-roll,0) * 1deg));transition:transform .25s var(--ease)}
-    .risk-readout{position:absolute;left:50%;bottom:12%;transform:translateX(-50%);text-align:center}.risk-readout b{font:400 clamp(3rem,6vw,6rem)/.8 "DM Serif Display",serif}.risk-readout span{display:block;color:var(--signal);margin-top:.4rem}
-    .risk-control{position:absolute;left:clamp(2.9rem,7vw,7.5rem);bottom:clamp(2.5rem,6vh,4rem);width:min(31rem,39vw);z-index:6}.risk-scale{display:flex;justify-content:space-between;margin-top:.35rem;font:500 var(--small-size)/1 "IBM Plex Mono",monospace;letter-spacing:.08em;text-transform:uppercase}
+    .risk-heading{position:absolute;left:clamp(2.9rem,7vw,7.5rem);top:clamp(3.2rem,8vh,5.7rem);z-index:4;max-width:29rem}
+    .risk-heading p{max-width:21rem;margin:.8rem 0 0;font-size:var(--body-size);line-height:1.12}
+    .risk-instrument{--turn:0;--roll:0;--flip:1;position:absolute;right:clamp(1.5rem,4vw,4.5rem);top:50%;transform:translateY(-50%);width:min(52vw,78vh);aspect-ratio:1}
+    .risk-instrument svg{width:100%;height:100%;display:block}
+    .dial-face{fill:rgba(238,232,213,.36);stroke:var(--ink);stroke-width:1.6}
+    .dial-inner{fill:none;stroke:rgba(16,35,28,.3);stroke-width:.8;stroke-dasharray:2 3}
+    .dial-tick{stroke:rgba(16,35,28,.65);stroke-width:.7}
+    .dial-tick.major{stroke:var(--ink);stroke-width:1.4}
+    .dial-text{fill:rgba(16,35,28,.72);font:500 5px "IBM Plex Mono",monospace;letter-spacing:.08em;text-anchor:middle}
+    .danger-arc{fill:none;stroke:var(--signal);stroke-width:3;stroke-linecap:round;opacity:.85;transition:stroke-dasharray .28s var(--ease)}
+    .dial-horizon{stroke:rgba(16,35,28,.4);stroke-width:.8;stroke-dasharray:3 3}
+    .risk-needle{stroke:var(--signal);stroke-width:1.1;transform:rotate(calc(-90deg + var(--turn) * 1deg));transform-origin:0 0;transition:transform .3s var(--ease-settle)}
+    .risk-needle-hub{fill:var(--signal)}
+    .risk-specimen{transform:rotate(calc(var(--roll) * -1deg)) scaleX(var(--flip));transform-origin:50% 74%;transform-box:fill-box;transition:transform .3s var(--ease-settle)}
+    .risk-instrument[data-alarm="true"] .risk-specimen{animation:tremor .16s linear infinite}
+    .risk-control{position:absolute;left:clamp(2.9rem,7vw,7.5rem);bottom:clamp(2.5rem,6vh,4rem);width:min(31rem,39vw);z-index:6}
+    .risk-figures{display:grid;grid-template-columns:1fr 1fr;gap:clamp(.8rem,2vw,2rem);margin-bottom:1.1rem}
+    .risk-figures div{border-top:1px solid rgba(16,35,28,.4);padding-top:.5rem}
+    .risk-figures b{display:block;font:400 clamp(2.4rem,4.6vw,4.4rem)/.85 "DM Serif Display",serif;font-variant-numeric:tabular-nums}
+    .risk-figures .roll b{color:var(--signal)}
+    .risk-verdict{display:block;margin-top:.9rem;padding-top:.7rem;border-top:1px solid rgba(16,35,28,.4);color:var(--signal);min-height:2.4em}
+    .risk-scale{display:flex;justify-content:space-between;margin-top:.35rem;font:500 var(--small-size)/1 "IBM Plex Mono",monospace;letter-spacing:.08em;text-transform:uppercase}
 
-    /* 08 — Forbidden turnaround */
-    .turn-slide{background:#06100d}.turn-slide .photo-bg{filter:saturate(.38) brightness(.27) contrast(1.14)}.turn-slide .photo-wash{background:linear-gradient(0deg,rgba(3,9,7,.8),rgba(3,9,7,.18)),radial-gradient(circle at 70% 44%,rgba(217,93,64,.12),transparent 30%)}
-    .storm{position:absolute;inset:-20%;z-index:-1;opacity:.18;background:repeating-linear-gradient(105deg,transparent 0 1.8rem,rgba(198,209,204,.8) calc(1.8rem + 1px) calc(1.8rem + 2px));animation:rain .7s linear infinite}
-    .turn-heading{position:absolute;left:clamp(2.9rem,7vw,7.5rem);top:clamp(3.2rem,8vh,5.7rem);z-index:5;max-width:33rem}.turn-heading .section-title{font-size:clamp(2.2rem,5.6vw,5.9rem)}
-    .turn-specimen{position:absolute;right:clamp(7rem,16vw,17rem);top:50%;width:min(25vw,40vh);height:auto;transform:translateY(-49%);filter:sepia(.08) brightness(1.1) drop-shadow(0 1.2rem 1.8rem rgba(0,0,0,.3));z-index:3;transform-origin:55% 80%}.turn-slide.is-turning .turn-specimen{animation:forbiddenTurn 4.2s cubic-bezier(.4,.05,.7,.98) forwards}.turn-slide.is-aftermath .turn-specimen{opacity:0}
-    .warning-datum{position:absolute;right:7%;left:48%;top:50%;height:1px;background:var(--wattle);opacity:.55;z-index:2;transform:rotate(-31deg)}.warning-datum::before{content:"HABITAT GRADE 31.4°";position:absolute;right:0;bottom:.55rem;font:500 .6rem/1 "IBM Plex Mono",monospace;letter-spacing:.1em;color:var(--wattle)}
-    .turn-action{position:absolute;left:clamp(2.9rem,7vw,7.5rem);bottom:clamp(3.2rem,8vh,5rem);z-index:8}.turn-button{position:relative;border:1px solid var(--signal);background:var(--signal);color:var(--paper);padding:1rem 1.2rem 1rem 3.5rem;font:500 clamp(.7rem,1vw,.86rem)/1 "IBM Plex Mono",monospace;letter-spacing:.13em;text-transform:uppercase;cursor:pointer;box-shadow:.55rem .55rem 0 rgba(237,194,76,.85);transition:transform .2s,box-shadow .2s}.turn-button::before{content:"";position:absolute;left:1rem;top:50%;transform:translateY(-50%);width:1.5rem;aspect-ratio:1;border:1px solid currentColor;border-radius:50%}.turn-button::after{content:"↻";position:absolute;left:1.35rem;top:50%;transform:translateY(-50%)}.turn-button:active{transform:translate(.25rem,.25rem);box-shadow:.25rem .25rem 0 rgba(237,194,76,.85)}.turn-button:disabled{cursor:default;filter:grayscale(.35)}
-    .turn-status{display:block;margin-top:1rem;min-height:2.6em;color:var(--paper-dim)}.turn-status strong{color:var(--signal)}
-    .falling-label{position:absolute;z-index:4;padding:.45rem .6rem;border-top:1px solid var(--paper);font:500 .58rem/1 "IBM Plex Mono",monospace;letter-spacing:.11em;text-transform:uppercase}.falling-label.a{right:9%;top:19%}.falling-label.b{right:34%;bottom:13%}.falling-label.c{right:6%;bottom:28%}.turn-slide.is-turning .falling-label.a{animation:labelFall 2.9s .55s var(--ease) forwards}.turn-slide.is-turning .falling-label.b{animation:labelFall 2.4s 1s var(--ease) forwards}.turn-slide.is-turning .falling-label.c{animation:labelFall 3.1s .8s var(--ease) forwards}.turn-slide.is-aftermath .falling-label{opacity:0}
-    .incident-flash{position:absolute;inset:0;z-index:7;background:var(--signal);opacity:0;pointer-events:none}.turn-slide.is-turning .incident-flash{animation:incidentFlash 1.2s .65s steps(2,end)}
+    /* ── 08 — Forbidden turnaround ────────────────────────────────── */
+    .turn-slide{background:#06100d}
+    .turn-slide .photo-bg{filter:saturate(.38) brightness(.24) contrast(1.16)}
+    .turn-slide .photo-wash{background:linear-gradient(0deg,rgba(3,9,7,.86),rgba(3,9,7,.2)),radial-gradient(circle at 66% 46%,rgba(217,93,64,.13),transparent 32%)}
+    .storm{position:absolute;inset:-30%;z-index:-1;pointer-events:none;will-change:transform;
+      background:repeating-linear-gradient(100deg,transparent 0 1.6rem,rgba(198,209,204,.9) 1.6rem calc(1.6rem + 1.4px));
+      -webkit-mask-image:repeating-linear-gradient(190deg,transparent 0 2.4rem,#000 3.4rem 5.4rem,transparent 7rem);
+      mask-image:repeating-linear-gradient(190deg,transparent 0 2.4rem,#000 3.4rem 5.4rem,transparent 7rem)}
+    .storm.near{opacity:.2}
+    .storm.far{opacity:.1;
+      -webkit-mask-image:repeating-linear-gradient(190deg,transparent 0 1.5rem,#000 2.1rem 3.3rem,transparent 4.4rem);
+      mask-image:repeating-linear-gradient(190deg,transparent 0 1.5rem,#000 2.1rem 3.3rem,transparent 4.4rem)}
+    .turn-slide.is-active .storm.near{animation:rainNear .64s linear infinite}
+    .turn-slide.is-active .storm.far{animation:rainFar .44s linear infinite}
+    .turn-heading{position:absolute;left:clamp(2.9rem,7vw,7.5rem);top:clamp(3.2rem,8vh,5.7rem);z-index:5;max-width:33rem}
+    .turn-heading .section-title{font-size:clamp(2.2rem,5.6vw,5.9rem)}
+    .turn-field{position:absolute;inset:0;z-index:1}
+    .turn-field svg{width:100%;height:100%;display:block}
+    .terrain-fill{fill:url(#terrain-grad)}
+    .terrain-edge{stroke:rgba(198,209,204,.52);stroke-width:3;fill:none}
+    .terrain-hatch{stroke:rgba(198,209,204,.16);stroke-width:2}
+    .grade-datum{stroke:var(--wattle);stroke-width:2;stroke-dasharray:10 8;opacity:.55;fill:none}
+    .grade-text{fill:var(--wattle);font:500 21px "IBM Plex Mono",monospace;letter-spacing:.1em}
+    .turn-specimen{transform-box:fill-box;transform-origin:48% 88%;filter:brightness(1.1) drop-shadow(0 18px 22px rgba(0,0,0,.5))}
+    .turn-slide.is-turning .turn-specimen{animation:forbiddenTurn 4.6s linear forwards}
+    .tumble-trace{fill:none;stroke:var(--signal);stroke-width:2.5;stroke-dasharray:6 10;opacity:0}
+    .turn-slide.is-aftermath .tumble-trace{opacity:.55;transition:opacity .8s .2s var(--ease)}
+    .departure-mark{opacity:0}
+    .turn-slide.is-aftermath .departure-mark{opacity:1;transition:opacity .6s .6s var(--ease)}
+    .departure-mark circle{fill:none;stroke:var(--signal);stroke-width:2.5;stroke-dasharray:5 6}
+    .departure-mark text{fill:var(--signal);font:500 18px "IBM Plex Mono",monospace;letter-spacing:.12em;text-anchor:middle}
+    .roll-gauge{position:absolute;right:clamp(2.5rem,6vw,6rem);top:clamp(3rem,8vh,5.5rem);z-index:6;text-align:right;color:var(--wattle);transition:color .3s}
+    .roll-gauge b{display:block;font:400 clamp(2rem,4vw,3.6rem)/.9 "DM Serif Display",serif;font-variant-numeric:tabular-nums}
+    .roll-gauge.is-critical{color:var(--signal)}
+    .falling-label{position:absolute;z-index:4;padding:.45rem .6rem;border-top:1px solid var(--paper);font:500 .58rem/1 "IBM Plex Mono",monospace;letter-spacing:.11em;text-transform:uppercase;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+    .falling-label.a{right:9%;top:22%}
+    .falling-label.b{right:33%;bottom:22%}
+    .falling-label.c{right:5%;bottom:34%}
+    .turn-slide.is-turning .falling-label.a{animation:labelFall 2.4s 1.5s var(--ease-gravity) forwards}
+    .turn-slide.is-turning .falling-label.b{animation:labelFall 2.1s 2s var(--ease-gravity) forwards}
+    .turn-slide.is-turning .falling-label.c{animation:labelFall 2.6s 1.75s var(--ease-gravity) forwards}
+    .turn-action{position:absolute;left:clamp(2.9rem,7vw,7.5rem);bottom:clamp(3.2rem,8vh,5rem);z-index:8;width:min(30rem,42vw)}
+    .turn-button{position:relative;border:1px solid var(--signal);background:var(--signal);color:var(--paper);padding:1rem 1.2rem 1rem 3.5rem;font:500 clamp(.7rem,1vw,.86rem)/1 "IBM Plex Mono",monospace;letter-spacing:.13em;text-transform:uppercase;cursor:pointer;box-shadow:.55rem .55rem 0 rgba(237,194,76,.85);transition:transform .18s,box-shadow .18s,opacity .3s}
+    .turn-button::before{content:"";position:absolute;left:1rem;top:50%;transform:translateY(-50%);width:1.5rem;aspect-ratio:1;border:1px solid currentColor;border-radius:50%}
+    .turn-button::after{content:"↻";position:absolute;left:1.35rem;top:50%;transform:translateY(-50%)}
+    .turn-button:hover:not(:disabled)::after{animation:slowSpin 1.4s linear infinite;transform-origin:50% 50%}
+    .turn-button:hover:not(:disabled){transform:translate(-.1rem,-.1rem);box-shadow:.7rem .7rem 0 rgba(237,194,76,.85)}
+    .turn-button:active:not(:disabled){transform:translate(.25rem,.25rem);box-shadow:.25rem .25rem 0 rgba(237,194,76,.85)}
+    .turn-button:disabled{cursor:default;filter:grayscale(.4);opacity:.55;box-shadow:.2rem .2rem 0 rgba(237,194,76,.4)}
+    .turn-status{display:block;margin-top:1rem;min-height:3.4em;color:var(--paper-dim)}
+    .turn-status strong{color:var(--signal)}
+    .replay-button{margin-top:.4rem;border:1px solid rgba(238,232,213,.5);background:transparent;color:var(--paper);padding:.5rem .8rem;font:500 .62rem/1 "IBM Plex Mono",monospace;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .4s var(--ease),background .2s,color .2s}
+    .replay-button:hover{background:var(--paper);color:var(--ink)}
+    .turn-slide.is-aftermath .replay-button{opacity:1;pointer-events:auto}
+    .incident-flash{position:absolute;inset:0;z-index:7;background:linear-gradient(180deg,rgba(238,244,255,.95),rgba(198,209,204,.35));opacity:0;pointer-events:none;mix-blend-mode:screen}
+    .turn-slide.is-turning .incident-flash{animation:incidentFlash 3.4s 1.15s linear 1}
 
-    /* 09 — Flat-country consequence */
-    .final-slide{background:#07120f}.final-slide .photo-bg{filter:saturate(.65) brightness(.6)}.final-slide .photo-wash{background:linear-gradient(90deg,rgba(5,16,12,.9),rgba(5,16,12,.42) 42%,rgba(5,16,12,.08) 72%),linear-gradient(0deg,rgba(4,12,9,.68),transparent 55%)}
-    .final-copy{position:absolute;left:clamp(2.9rem,7vw,7.5rem);top:50%;transform:translateY(-50%);z-index:5;width:min(38rem,46vw)}.final-copy blockquote{margin:.6rem 0 0;font:400 clamp(2.5rem,6vw,6rem)/.9 "DM Serif Display",serif;letter-spacing:-.04em}.final-copy p{max-width:29rem;margin:1rem 0 0;font-size:clamp(1rem,1.65vw,1.35rem);line-height:1.08;letter-spacing:.035em}.final-copy .field-rule{margin-top:1.3rem}
-    .final-field{--lens-x:62%;--lens-y:68%;position:absolute;inset:0;z-index:2;cursor:crosshair;touch-action:none}.lopsided-sheep{position:absolute;right:8%;bottom:7%;width:min(23vw,37vh);height:auto;filter:sepia(.1) brightness(.52);opacity:.28;transform:rotate(13deg);transform-origin:50% 90%;transition:filter .2s,opacity .2s}.final-field.is-found .lopsided-sheep{filter:sepia(.05) brightness(.95);opacity:.92}.final-lens{position:absolute;left:var(--lens-x);top:var(--lens-y);width:clamp(8rem,16vw,14rem);aspect-ratio:1;border:1px solid rgba(238,232,213,.8);border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 9999px rgba(4,12,9,.12);pointer-events:none;transition:left .08s linear,top .08s linear}.final-lens::before,.final-lens::after{content:"";position:absolute;background:var(--wattle)}.final-lens::before{left:-9%;top:50%;width:118%;height:1px}.final-lens::after{top:-9%;left:50%;height:118%;width:1px}.final-lens i{position:absolute;inset:14%;border:1px dashed rgba(238,232,213,.62);border-radius:50%;animation:slowSpin 20s linear infinite}.final-readout{position:absolute;right:clamp(2.5rem,5vw,5rem);top:clamp(2.5rem,6vh,4rem);text-align:right;color:var(--wattle)}
+    /* ── 09 — Flat-country consequence ────────────────────────────── */
+    .final-slide{background:#07120f}
+    .final-slide .photo-bg{filter:saturate(.65) brightness(.6)}
+    .final-slide .photo-wash{background:linear-gradient(90deg,rgba(5,16,12,.9),rgba(5,16,12,.42) 42%,rgba(5,16,12,.08) 72%),linear-gradient(0deg,rgba(4,12,9,.68),transparent 55%)}
+    .final-copy{position:absolute;left:clamp(2.9rem,7vw,7.5rem);top:50%;transform:translateY(-50%);z-index:5;width:min(38rem,46vw)}
+    .final-copy blockquote{margin:.6rem 0 0;font:400 clamp(2.5rem,6vw,6rem)/.9 "DM Serif Display",serif;letter-spacing:-.04em}
+    .final-copy p{max-width:29rem;margin:1rem 0 0;font-size:clamp(1rem,1.65vw,1.35rem);line-height:1.08;letter-spacing:.035em}
+    .final-copy .field-rule{margin-top:1.3rem}
+    .final-field{--lens-x:36%;--lens-y:30%;--lens-r:clamp(6rem,11vw,10rem);position:absolute;inset:0;z-index:2;cursor:crosshair;touch-action:none;transition:--lens-x .1s linear,--lens-y .1s linear}
+    .sheep-layer{position:absolute;inset:0;pointer-events:none}
+    .sheep-layer img{position:absolute;right:15%;bottom:13%;width:min(15vw,25vh);height:auto;transform:rotate(31.4deg);transform-origin:50% 92%}
+    .sheep-layer.dim img{filter:sepia(.12) brightness(.62) saturate(.45) contrast(.9);opacity:.4}
+    .sheep-layer.lit{clip-path:circle(var(--lens-r) at var(--lens-x) var(--lens-y))}
+    .sheep-layer.lit img{filter:sepia(.05) brightness(1);opacity:1}
+    .final-field.is-found .sheep-layer.dim img{opacity:.62;filter:sepia(.08) brightness(.82) saturate(.8);transition:opacity 1.2s var(--ease),filter 1.2s var(--ease)}
+    .final-field.is-found .sheep-layer img{animation:lopsidedSettle 5s 1s ease-in-out infinite}
+    .final-scrim{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle var(--lens-r) at var(--lens-x) var(--lens-y),transparent 0 92%,rgba(4,12,9,.34) 100%)}
+    .final-lens{position:absolute;left:var(--lens-x);top:var(--lens-y);width:clamp(8.6rem,16vw,14rem);aspect-ratio:1;border:1px solid rgba(238,232,213,.8);border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
+    .final-lens::before,.final-lens::after{content:"";position:absolute;background:var(--wattle)}
+    .final-lens::before{left:-9%;top:50%;width:118%;height:1px}
+    .final-lens::after{top:-9%;left:50%;height:118%;width:1px}
+    .final-lens i{position:absolute;inset:14%;border:1px dashed rgba(238,232,213,.62);border-radius:50%;animation:slowSpin 20s linear infinite}
+    .final-lens u{position:absolute;inset:-6%;border:2px solid var(--wattle);border-radius:50%;opacity:0;transform:scale(1.45)}
+    .final-field.is-found .final-lens u{animation:lockRing .75s var(--ease) forwards}
+    .final-readout{position:absolute;right:clamp(2.5rem,5vw,5rem);top:clamp(2.5rem,6vh,4rem);z-index:4;text-align:right;color:var(--wattle)}
+    .final-readout.is-hunting{animation:softPulse 2.6s ease-in-out infinite}
+    /* shares the specimen's own box and pivot, so the datum always meets
+       the hooves whatever the viewport does */
+    .roll-annotation{position:absolute;right:15%;bottom:13%;width:min(15vw,25vh);aspect-ratio:387/686;z-index:3;opacity:0;transition:opacity .8s .5s var(--ease);pointer-events:none}
+    .final-field.is-found .roll-annotation{opacity:1}
+    .roll-annotation svg{width:100%;height:100%;overflow:visible}
+    .roll-annotation .flat{stroke:rgba(238,232,213,.7);stroke-width:4;stroke-dasharray:14 11}
+    .roll-annotation .tilt{stroke:var(--signal);stroke-width:5}
+    .roll-annotation .arc{fill:none;stroke:var(--signal);stroke-width:4}
+    .roll-annotation text{fill:var(--signal);font:500 34px "IBM Plex Mono",monospace;letter-spacing:.08em}
 
-    /* Motion */
-    @keyframes cameraDrift{to{transform:scale(1.025) translate3d(-.4%,.2%,0)}}
-    @keyframes contourFloat{to{transform:translate3d(4%,2%,0)}}@keyframes slowSpin{to{transform:rotate(360deg)}}@keyframes dash{to{stroke-dashoffset:-180}}@keyframes rain{to{transform:translate3d(-3rem,5rem,0)}}
-    @keyframes orbitSheep{0%{left:50%;top:15%;transform:translate(-50%,-50%) rotate(0)}25%{left:85%;top:50%;transform:translate(-50%,-50%) rotate(90deg)}50%{left:50%;top:85%;transform:translate(-50%,-50%) rotate(180deg)}75%{left:15%;top:50%;transform:translate(-50%,-50%) rotate(270deg)}100%{left:50%;top:15%;transform:translate(-50%,-50%) rotate(360deg)}}
-    @keyframes forbiddenTurn{0%{transform:translateY(-49%) rotateY(0) rotate(0)}20%{transform:translateY(-49%) rotateY(180deg) rotate(0)}32%{transform:translateY(-49%) rotateY(180deg) rotate(-38deg)}44%{transform:translate(4vw,-34%) rotateY(180deg) rotate(14deg)}100%{transform:translate(58vw,72vh) rotateY(180deg) rotate(780deg) scale(.48)}}
-    @keyframes labelFall{0%{opacity:1;transform:none}100%{opacity:0;transform:translate(20vw,75vh) rotate(150deg)}}@keyframes incidentFlash{0%,100%{opacity:0}35%{opacity:.2}55%{opacity:0}75%{opacity:.15}}
+    /* ── Motion ───────────────────────────────────────────────────── */
+    @keyframes cameraDrift{from{transform:scale(1) translate3d(0,0,0)}to{transform:scale(1.035) translate3d(-.5%,.25%,0)}}
+    @keyframes contourFloat{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(2.6%,1.4%,0) scale(1.035)}}
+    @keyframes slowSpin{to{transform:rotate(360deg)}}
+    @keyframes softPulse{0%,100%{opacity:1}50%{opacity:.42}}
+    @keyframes ping{from{r:9;opacity:.9}to{r:34;opacity:0}}
+    @keyframes lockRing{0%{opacity:0;transform:scale(1.45)}55%{opacity:1}100%{opacity:.85;transform:scale(1)}}
+    @keyframes stampIn{from{opacity:0;letter-spacing:.4em}to{opacity:1;letter-spacing:.13em}}
+    @keyframes stampSlam{from{opacity:0;transform:scale(1.6) rotate(-9deg)}to{opacity:1;transform:scale(1) rotate(-9deg)}}
+    @keyframes beamFlicker{0%,100%{opacity:1}47%{opacity:.55}52%{opacity:1}}
+    @keyframes contourFlow{to{stroke-dashoffset:-180}}
+    @keyframes contourTravel{from{offset-distance:0%}to{offset-distance:100%}}
+    @keyframes struggle{0%,100%{transform:translateY(var(--radial)) rotate(var(--lean))}
+      50%{transform:translateY(calc(var(--radial) * .93)) rotate(calc(var(--lean) * 1.12))}}
+    @keyframes tremor{0%,100%{translate:0 0}25%{translate:.5px -.4px}50%{translate:-.45px .5px}75%{translate:.4px .45px}}
+    @keyframes lopsidedSettle{0%,100%{transform:rotate(31.4deg)}50%{transform:rotate(29.6deg)}}
 
-    /* Responsive recomposition — not scaled-down desktop */
+    /* Rain: each loop translates by exactly one mask period along the
+       streak axis, so the pattern repeats with no visible seam. */
+    @keyframes rainNear{to{transform:translate3d(-1.2156rem,6.8937rem,0)}}
+    @keyframes rainFar{to{transform:translate3d(-.7641rem,4.3332rem,0)}}
+
+    /* The climax, phased: brace · turn · correction reverses · tip · fall */
+    @keyframes forbiddenTurn{
+      0%   {transform:translate(0,0) rotate(0deg) scaleX(1);animation-timing-function:ease-in-out}
+      9%   {transform:translate(0,10px) rotate(0deg) scaleX(1);animation-timing-function:ease-in}
+      15%  {transform:translate(0,0) rotate(0deg) scaleX(1);animation-timing-function:linear}
+      24%  {transform:translate(0,-6px) rotate(0deg) scaleX(.06);animation-timing-function:linear}
+      33%  {transform:translate(0,0) rotate(0deg) scaleX(-1);animation-timing-function:cubic-bezier(.3,0,.6,1)}
+      46%  {transform:translate(-8px,-4px) rotate(-62.8deg) scaleX(-1);animation-timing-function:ease-in-out}
+      52%  {transform:translate(-6px,-6px) rotate(-57deg) scaleX(-1);animation-timing-function:cubic-bezier(.5,0,.9,.55)}
+      62%  {transform:translate(-70px,30px) rotate(-128deg) scaleX(-1);animation-timing-function:cubic-bezier(.4,0,.9,.6)}
+      78%  {transform:translate(-330px,300px) rotate(-410deg) scaleX(-1);animation-timing-function:cubic-bezier(.45,0,.95,.6)}
+      100% {transform:translate(-880px,1080px) rotate(-1020deg) scaleX(-1)}
+    }
+    @keyframes labelFall{from{opacity:1;transform:translate(0,0) rotate(0)}to{opacity:0;transform:translate(-14vw,80vh) rotate(-190deg)}}
+    @keyframes incidentFlash{
+      0%{opacity:0}2%{opacity:.62}5%{opacity:.06}7%{opacity:.5}12%{opacity:0}
+      44%{opacity:0}46%{opacity:.42}50%{opacity:.04}53%{opacity:.3}58%{opacity:0}100%{opacity:0}
+    }
+
+    /* ── Responsive recomposition — not scaled-down desktop ───────── */
     @media(max-width:760px){
       :root{--slide-padding:clamp(.85rem,4vw,1.25rem);--h2-size:clamp(2.15rem,10vw,4rem);--body-size:clamp(.84rem,3.4vw,1rem)}
-      .hud-index{display:none}.shortcut-hint{display:none}.hud-controls{right:.7rem;bottom:.7rem}.hud-button{height:2.45rem;min-width:2.45rem;padding:0 .58rem}.sound-button span{display:none}
-      .opening .photo-wash{background:linear-gradient(0deg,rgba(8,22,17,.97) 0%,rgba(8,22,17,.48) 60%,rgba(8,22,17,.1))}.opening-copy{left:1rem;right:1rem;bottom:4rem;width:auto}.opening-copy h1{font-size:clamp(4.3rem,21vw,7rem)}.opening-copy h1 span{font-size:.29em}.opening-subtitle{max-width:18rem;font-size:.92rem}.field-photo{top:12%;left:50%;right:auto;transform:translateX(-50%) rotate(.4deg);width:min(74vw,42vh)}.focus-copy{right:1rem;top:9%;bottom:auto}.opening-contours{inset:-5%}
-      .range-heading,.gradient-heading,.anatomy-heading,.movement-heading,.risk-heading,.turn-heading{left:1rem;right:1rem;top:2rem;max-width:none}.range-heading p,.gradient-heading p,.anatomy-heading p,.movement-heading p,.risk-heading p{display:none}
-      .map-sheet{left:.75rem;right:.75rem;top:24%;bottom:4.5rem;width:auto;padding:.8rem;grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;gap:.6rem}.map-ledger{border-left:0;border-top:1px solid rgba(16,35,28,.35);padding:.6rem 0 0;display:grid;grid-template-columns:1fr 1fr;gap:.8rem}.map-ledger p{display:none}.route-control{margin:0}.map-ledger h3{font-size:1.4rem}.map-label{font-size:14px}
-      .rig-wrap{left:.75rem;right:.75rem;top:24%;bottom:4.4rem;grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;gap:.55rem}.rig-control{display:grid;grid-template-columns:auto 1fr;gap:.75rem;align-items:end;padding:0}.rig-reading{font-size:2.5rem;margin:0}.rig-reading small{display:block}.rig-status{display:none}
-      .anatomy-stage{left:.75rem;right:.75rem;top:22%;bottom:9.4rem;width:auto}.anatomy-stage>img,.scan-overlay img{right:-12%;height:102%;max-width:112%}.anatomy-control{left:1rem;right:1rem;bottom:3.8rem;width:auto}.anatomy-stat{margin:0}.anatomy-stat b{font-size:1.35rem}
-      .subspecies-heading{top:1.5rem}.subspecies-heading .section-title{font-size:2.15rem}.population-stage{inset:6rem .7rem 5rem;gap:.7rem}.population img{width:48vw;max-height:54%}.orbit-ring{width:42vw}.population-copy b{font-size:1.15rem}.population-copy span{font-size:.52rem}.population-toggle{bottom:3.5rem;min-width:78vw;padding:.65rem}.subspecies-slide::before{background:linear-gradient(90deg,#ded6c1 0 49.8%,#1a332a 50.2% 100%)}
-      .mountain-plan{left:50%;right:auto;top:48%;transform:translate(-50%,-50%);width:min(89vw,52vh)}.route-status{left:1rem;bottom:7.1rem;width:45vw}.route-status strong{font-size:2rem}.route-selector-wrap{left:1rem;right:1rem;bottom:3.6rem;width:auto}
-      .risk-instrument{left:50%;right:auto;top:47%;transform:translate(-50%,-50%);width:min(88vw,53vh)}.risk-control{left:1rem;right:1rem;bottom:3.7rem;width:auto}.risk-heading p{display:none}.risk-readout b{font-size:2.7rem}
-      .turn-heading .section-title{font-size:2.6rem}.turn-specimen{right:-6%;top:45%;width:min(85vw,49vh)}.warning-datum{left:12%;right:3%;top:49%}.turn-action{left:1rem;right:1rem;bottom:4rem}.turn-button{width:100%}.falling-label{font-size:.48rem}.falling-label.a{right:5%;top:25%}.falling-label.b{display:none}
-      .final-copy{left:1rem;right:1rem;top:auto;bottom:4rem;transform:none;width:auto}.final-copy blockquote{font-size:clamp(2.4rem,11vw,4rem);max-width:20rem}.final-copy p{max-width:18rem;font-size:.95rem}.final-field{--lens-x:35%;--lens-y:27%}.lopsided-sheep{right:2%;bottom:24%;width:min(49vw,34vh)}.final-readout{right:1rem;top:1rem}.final-lens{width:8rem}.final-slide .photo-wash{background:linear-gradient(0deg,rgba(5,16,12,.94),rgba(5,16,12,.2) 72%)}
+      .hud-index,.shortcut-hint{display:none}
+      .hud-controls{right:.7rem;bottom:.7rem}.hud-button{height:2.45rem;min-width:2.45rem;padding:0 .58rem}.sound-button span{display:none}
+      .opening .photo-wash{background:linear-gradient(0deg,rgba(8,22,17,.97) 0%,rgba(8,22,17,.48) 60%,rgba(8,22,17,.1))}
+      .opening-copy{left:1rem;right:1rem;bottom:4rem;width:auto}.opening-copy h1{font-size:clamp(4.3rem,21vw,7rem)}.opening-copy h1 span{font-size:.29em}
+      .opening-subtitle{max-width:18rem;font-size:.92rem}
+      .field-photo{top:12%;left:50%;right:auto;transform:translateX(-50%) rotate(.4deg);width:min(74vw,42vh)}
+      .focus-copy{right:1rem;top:9%;bottom:auto}.opening-contours{inset:-5%}
+      .range-heading,.gradient-heading,.anatomy-heading,.movement-heading,.risk-heading,.turn-heading{left:1rem;right:1rem;top:2rem;width:auto;max-width:none}
+      .range-heading p,.gradient-heading p,.anatomy-heading p,.movement-heading p,.risk-heading p{display:none}
+      .map-sheet{left:.75rem;right:.75rem;top:24%;bottom:4.5rem;padding:.8rem;grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;gap:.6rem}
+      .map-ledger{border-left:0;border-top:1px solid rgba(16,35,28,.35);padding:.6rem 0 0;display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
+      .map-ledger p{display:none}.route-control{margin:0}.map-ledger h3{font-size:1.4rem}.map-label{font-size:19px}
+      .rig-wrap{left:.75rem;right:.75rem;top:24%;bottom:4.4rem;grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;gap:.55rem}
+      .rig-control{display:grid;grid-template-columns:auto 1fr;gap:.75rem;align-items:end;padding:0}
+      .rig-reading{font-size:2.5rem;margin:0}.rig-reading small{display:block}.rig-status{display:none}
+      .anatomy-stage{left:.75rem;right:.75rem;top:21%;bottom:9.4rem;width:auto}
+      .anatomy-control{left:1rem;right:1rem;bottom:3.8rem;width:auto}.anatomy-stat{margin:0}.anatomy-stat b{font-size:1.35rem}
+      .subspecies-heading{top:1.2rem}.subspecies-heading .section-title{font-size:2.05rem}.subspecies-heading .eyebrow{margin-bottom:.5rem}
+      .population-stage{inset:6.6rem .7rem 5rem;gap:.7rem}.specimen-box{width:38vw;max-height:48%}
+      .orbit-ring{width:40vw}.ground-line{width:210%}.ground-line::after{border-top-width:4px;border-bottom-width:4px;border-left-width:8px;top:-4px}
+      .population-copy b{font-size:1.15rem}.population-copy span{font-size:.52rem}
+      .population-toggle{bottom:3.5rem;min-width:78vw;padding:.65rem}
+      .subspecies-slide::before{background:linear-gradient(90deg,#ded6c1 0 49.8%,#1a332a 50.2% 100%)}
+      .mountain-plan{left:50%;right:auto;top:47%;transform:translate(-50%,-50%);width:min(90vw,50vh)}
+      .route-status{left:1rem;bottom:7.1rem;width:45vw}.route-status strong{font-size:2rem}
+      .route-selector-wrap{left:1rem;right:1rem;bottom:3.6rem;width:auto}
+      .risk-instrument{left:50%;right:auto;top:44%;transform:translate(-50%,-50%);width:min(84vw,44vh)}
+      .risk-control{left:1rem;right:1rem;bottom:3.4rem;width:auto}
+      .risk-figures{margin-bottom:.7rem}.risk-figures b{font-size:2.1rem}.risk-verdict{min-height:1.6em;margin-top:.5rem;padding-top:.5rem}
+      .turn-heading .section-title{font-size:2.6rem}
+      .roll-gauge{right:1rem;top:8.5rem;bottom:auto}.roll-gauge b{font-size:1.9rem}
+      .slope-label{display:none}
+      .turn-action{left:1rem;right:1rem;bottom:3.4rem;width:auto}.turn-button{width:100%}
+      .turn-status{min-height:4.2em}
+      .falling-label{font-size:.48rem}.falling-label.a{right:5%;top:26%}.falling-label.b{display:none}
+      .final-copy{left:1rem;right:1rem;top:auto;bottom:4rem;transform:none;width:auto}
+      .final-copy blockquote{font-size:clamp(2.4rem,11vw,4rem);max-width:20rem}.final-copy p{max-width:18rem;font-size:.95rem}
+      .final-field{--lens-x:32%;--lens-y:26%}
+      .sheep-layer img,.roll-annotation{right:20%;bottom:33%;width:min(28vw,17vh)}
+      .final-readout{right:1rem;top:1rem}.final-lens{width:8rem}
+      .final-slide .photo-wash{background:linear-gradient(0deg,rgba(5,16,12,.94),rgba(5,16,12,.2) 72%)}
     }
     @media(max-width:760px) and (max-height:500px){
-      .opening-copy{left:4rem;bottom:1.8rem;width:49vw}.opening-copy h1{font-size:clamp(3.2rem,11vw,5rem)}.opening-copy h1 span{font-size:.26em}.opening-subtitle{max-width:18rem;font-size:.68rem}
+      .opening-copy{left:4rem;bottom:1.8rem;width:49vw}.opening-copy h1{font-size:clamp(3.2rem,11vw,5rem)}.opening-copy h1 span{font-size:.26em}
+      .opening-subtitle{max-width:18rem;font-size:.68rem}
       .field-photo{left:auto;right:1rem;top:50%;transform:translateY(-50%) rotate(.4deg);width:min(36vw,78vh)}
-      .final-field{--lens-x:76%;--lens-y:58%}
+      .final-field{--lens-x:74%;--lens-y:56%}
+      .turn-action{right:auto;width:min(23rem,50vw)}.turn-button{width:100%}
+      .roll-gauge{top:1rem;right:1rem;bottom:auto}
+      .sheep-layer img,.roll-annotation{right:12%;bottom:14%;width:min(16vw,30vh)}
+      .roll-gauge{bottom:auto;top:1rem;right:1rem}
     }
     @media(max-height:700px){:root{--slide-padding:clamp(.75rem,3vw,2rem);--content-gap:clamp(.4rem,1.5vw,1rem);--title-size:clamp(3rem,9vw,7.4rem);--h2-size:clamp(1.8rem,4.7vw,4rem)}}
-    @media(max-height:600px){:root{--slide-padding:clamp(.5rem,2.5vw,1.5rem);--content-gap:clamp(.3rem,1vw,.75rem);--title-size:clamp(2.8rem,8vw,6.2rem);--body-size:clamp(.7rem,1.2vw,.95rem)}.opening-copy{bottom:2.8rem}.field-photo{width:min(36vw,73vh)}.map-sheet{top:2.7rem;bottom:2.7rem}.population-stage{inset:4.7rem 4rem 3.7rem}.population-toggle{bottom:.8rem}.rig-wrap{top:27%;bottom:3rem}.anatomy-stage{top:2.6rem;bottom:3.4rem}.anatomy-control{bottom:2.3rem}.turn-action{bottom:2.6rem}}
-    @media(max-height:500px){:root{--slide-padding:.55rem;--title-size:clamp(2.3rem,7vw,4.8rem);--h2-size:clamp(1.45rem,4vw,3rem);--body-size:.78rem}.shortcut-hint,.focus-copy{display:none}.opening-copy{left:4.4rem;bottom:2rem}.opening-subtitle{font-size:.75rem}.field-photo{right:2rem;width:min(37vw,76vh)}.range-heading,.gradient-heading,.anatomy-heading,.movement-heading,.risk-heading,.turn-heading{top:1.5rem}.map-sheet{top:2rem;bottom:2rem}.route-status{bottom:4rem}.route-selector-wrap{bottom:1.4rem}.risk-control{bottom:1.4rem}.turn-action{bottom:1.5rem}.final-copy{bottom:2.4rem}}
-    @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.2s!important;scroll-behavior:auto!important}.turn-slide.is-turning .turn-specimen{opacity:0!important}}
+    @media(max-height:600px){
+      :root{--slide-padding:clamp(.5rem,2.5vw,1.5rem);--content-gap:clamp(.3rem,1vw,.75rem);--title-size:clamp(2.8rem,8vw,6.2rem);--body-size:clamp(.7rem,1.2vw,.95rem)}
+      .opening-copy{bottom:2.8rem}.field-photo{width:min(36vw,73vh)}.map-sheet{top:2.7rem;bottom:2.7rem}
+      .population-stage{inset:5.4rem 4rem 3.7rem}.population-toggle{bottom:.8rem}
+      .rig-wrap{top:27%;bottom:3rem}.anatomy-stage{top:2.6rem;bottom:3.4rem}.anatomy-control{bottom:2.3rem}.turn-action{bottom:2.6rem}
+    }
+    @media(max-height:500px){
+      :root{--slide-padding:.55rem;--title-size:clamp(2.3rem,7vw,4.8rem);--h2-size:clamp(1.45rem,4vw,3rem);--body-size:.78rem}
+      .shortcut-hint,.focus-copy{display:none}
+      .opening-copy{left:4.4rem;bottom:2rem}.opening-subtitle{font-size:.75rem}.field-photo{right:2rem;width:min(37vw,76vh)}
+      .range-heading,.gradient-heading,.anatomy-heading,.movement-heading,.risk-heading,.turn-heading{top:1.5rem}
+      .map-sheet{top:2rem;bottom:2rem}.route-status{bottom:4rem}.route-selector-wrap{bottom:1.4rem}
+      .risk-control{bottom:1.4rem}.risk-figures b{font-size:1.7rem}
+      .rig-stage::before{display:none}
+      .turn-action{bottom:1.5rem}.final-copy{bottom:2.4rem}
+    }
+    @media(prefers-reduced-motion:reduce){
+      *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.15s!important;scroll-behavior:auto!important}
+      .reveal{filter:none}
+      .turn-slide.is-turning .turn-specimen{opacity:0!important}
+      .storm{display:none}
+    }
   </style>
 </head>
 <body>
   <main class="deck" id="deck" aria-label="Hill Sheep interactive field presentation">
-    <!-- 01 -->
+    <!-- 01 ─────────────────────────────────────────────────────────── -->
     <section class="slide opening" id="observation-1" data-label="First observation">
       <img class="photo-bg" src="assets/high-country-dawn.jpg" alt="Australian high-country slope at dawn">
       <div class="photo-wash"></div>
@@ -198,117 +510,347 @@
       <figure class="field-photo reveal d2" id="opening-lens-zone" aria-label="Move the field lens to locate the hill sheep">
         <img class="dim-photo" src="assets/hill-sheep-field-photo.png" alt="A sheep facing the camera on a steep cross-slope, with one side reaching lower ground">
         <img class="focus-photo" src="assets/hill-sheep-field-photo.png" alt="" aria-hidden="true">
-        <div class="field-lens" aria-hidden="true"><i></i></div>
+        <div class="field-lens" aria-hidden="true"><i></i><u></u></div>
       </figure>
-      <div class="focus-copy micro reveal d4" id="opening-focus-status">Move to focus specimen<br>grade 31.4° · status unconfirmed</div>
+      <div class="focus-copy micro reveal d4 is-hunting" id="opening-focus-status">Move to focus specimen<br>grade 31.4° · status unconfirmed</div>
     </section>
 
-    <!-- 02 -->
+    <!-- 02 ─────────────────────────────────────────────────────────── -->
     <section class="slide range-slide" id="observation-2" data-label="National range">
       <img class="photo-bg" src="assets/high-country-dawn.jpg" alt="Australian high-country landscape">
       <div class="photo-wash"></div>
-      <header class="range-heading reveal"><div class="eyebrow">Distribution record</div><h2 class="section-title">A national<br>phenomenon.</h2><p>Reports follow elevated grazing country—and family road trips with unusually observant passengers.</p></header>
+      <header class="range-heading reveal">
+        <div class="eyebrow">Distribution record</div>
+        <h2 class="section-title">A national<br>phenomenon.</h2>
+        <p>Reports follow elevated grazing country—and family road trips with unusually observant passengers.</p>
+      </header>
       <article class="map-sheet reveal d2">
         <div class="map-visual">
-          <svg class="australia-map" viewBox="0 0 760 610" role="img" aria-labelledby="map-title map-desc">
-            <title id="map-title">Reported Australian hill sheep range</title><desc id="map-desc">A stylised map of Australia with a road route connecting fictional sightings from Tasmania to Queensland.</desc>
-            <path class="map-outline" d="M123 126 205 87 286 103 357 76 421 97 463 72 492 132 548 160 612 226 634 301 605 375 547 402 515 468 444 504 373 489 316 454 239 445 171 397 117 329 81 250 94 179Z"/>
-            <path class="map-outline" d="M418 538 451 526 473 551 457 586 426 580 409 557Z"/>
-            <path class="state-line" d="M127 329 315 313 373 489M315 313 286 103M315 313 547 402M421 97 416 312M239 445 247 342"/>
-            <path class="route-base" pathLength="100" d="M441 558 C418 515 414 475 446 439 S507 392 514 349 S503 288 539 249 S567 187 556 158"/>
-            <path class="road-route" id="road-route" pathLength="100" d="M441 558 C418 515 414 475 446 439 S507 392 514 349 S503 288 539 249 S567 187 556 158"/>
-            <circle class="sighting" data-step="8" cx="441" cy="558" r="8"/><circle class="sighting" data-step="25" cx="437" cy="465" r="8"/><circle class="sighting" data-step="43" cx="505" cy="397" r="8"/><circle class="sighting" data-step="61" cx="511" cy="318" r="8"/><circle class="sighting" data-step="79" cx="546" cy="246" r="8"/><circle class="sighting" data-step="96" cx="556" cy="158" r="8"/>
-            <circle class="route-marker" id="route-marker" cx="441" cy="558" r="12"/>
-            <text class="map-label" x="474" y="575">TAS</text><text class="map-label" x="374" y="464">VIC</text><text class="map-label" x="523" y="400">NSW</text><text class="map-label" x="568" y="255">QLD</text>
+          <svg class="australia-map" viewBox="56 28 700 610" role="img" aria-labelledby="map-title map-desc" preserveAspectRatio="xMidYMid meet">
+            <title id="map-title">Reported Australian hill sheep range</title>
+            <desc id="map-desc">A stylised map of Australia with a road route connecting fictional sightings from Tasmania to Queensland along the eastern highlands.</desc>
+            <path class="map-outline" d="M290 103 349 81 361 97 383 88 448 78 470 116 494 152 506 169 519 118 534 53 552 96 570 128 586 156 610 190 640 226 672 258 703 295 700 332 701 378 686 408 671 437 661 466 650 490 620 514 595 523 571 505 545 512 520 510 507 505 486 470 471 455 462 430 452 452 429 452 396 430 356 398 320 401 262 415 210 437 175 450 147 455 118 452 103 445 114 406 96 356 78 298 87 237 118 220 158 212 190 194 215 174 226 148Z"/>
+            <path class="map-outline" d="M592 549 620 553 627 578 612 598 586 590 578 566Z"/>
+            <path class="state-line" d="M322 122V400M322 306H464M464 100V306M511 306V470M511 356H700M511 425C560 442 606 462 650 483"/>
+            <path class="range-band" fill="none" stroke="rgba(102,135,120,.32)" stroke-width="34" stroke-linecap="round" d="M573 503 C570 478 610 476 632 458 C652 442 652 420 660 400 C668 378 676 358 684 334"/>
+            <path class="route-base" pathLength="100" d="M610 580 C598 548 576 528 573 503 C570 478 610 476 632 458 C652 442 652 420 660 400 C668 378 676 358 684 334"/>
+            <path class="road-route" id="road-route" pathLength="100" d="M610 580 C598 548 576 528 573 503 C570 478 610 476 632 458 C652 442 652 420 660 400 C668 378 676 358 684 334"/>
+            <g id="sighting-group"></g>
+            <g class="survey-vehicle" id="survey-vehicle">
+              <circle class="vehicle-body" cx="0" cy="0" r="11"/>
+              <path class="vehicle-flag" d="M0 -11 V-26 H14"/>
+            </g>
+            <text class="map-label" x="638" y="600">TAS</text><text class="map-label" x="470" y="462">VIC</text><text class="map-label" x="576" y="428">NSW</text><text class="map-label" x="596" y="296">QLD</text>
+            <text class="map-label" x="180" y="330">WA</text><text class="map-label" x="378" y="215">NT</text><text class="map-label" x="392" y="368">SA</text>
           </svg>
         </div>
         <aside class="map-ledger">
-          <div><div class="micro">Australian Orographic Fauna Unit</div><h3>Family route<br>AU–01</h3><p>Move the survey vehicle north to reveal reported populations.</p></div>
-          <label class="route-control" for="map-progress"><span class="micro route-reading" id="map-reading">0 km · no sightings logged</span><input class="survey-range" id="map-progress" type="range" min="0" max="100" value="0" aria-label="Travel the national hill sheep survey route"><span class="range-labels"><span>Hobart</span><span>Toowoomba</span></span></label>
+          <div>
+            <div class="micro">Australian Orographic Fauna Unit</div>
+            <h3>Family route<br>AU–01</h3>
+            <p>Move the survey vehicle north to reveal reported populations.</p>
+          </div>
+          <label class="route-control" for="map-progress">
+            <span class="micro route-reading" id="map-reading">0 km · no sightings logged</span>
+            <input class="survey-range" id="map-progress" type="range" min="0" max="100" value="0" aria-label="Travel the national hill sheep survey route">
+            <span class="range-labels"><span>Hobart</span><span>Toowoomba</span></span>
+          </label>
         </aside>
       </article>
     </section>
 
-    <!-- 03 -->
+    <!-- 03 ─────────────────────────────────────────────────────────── -->
     <section class="slide gradient-slide paper-field" id="observation-3" data-label="The gradient problem">
       <div class="gradient-grid"></div>
-      <header class="gradient-heading reveal"><div class="eyebrow">Cross-slope mechanics</div><h2 class="section-title">The gradient<br>problem.</h2><p>Equal legs reproduce the slope. Lateral adaptation cancels it.</p></header>
+      <header class="gradient-heading reveal">
+        <div class="eyebrow">Cross-slope mechanics</div>
+        <h2 class="section-title">The gradient<br>problem.</h2>
+        <p>Equal legs reproduce the slope. Lateral adaptation cancels it.</p>
+      </header>
       <div class="rig-wrap reveal d2">
-        <div class="rig-stage"><canvas id="gradient-rig" aria-label="A stability comparison between an ordinary sheep and a hill sheep"></canvas></div>
+        <div class="rig-stage"><canvas id="gradient-rig" aria-label="A stability comparison between an ordinary sheep and a hill sheep on the same adjustable slope"></canvas></div>
         <div class="rig-control">
-          <div class="micro">Set habitat grade</div><div class="rig-reading"><span id="grade-reading">31.4°</span> <small>cross-slope</small></div>
-          <label for="grade-control"><input class="survey-range" id="grade-control" type="range" min="0" max="38" value="31.4" step="0.1" aria-label="Adjust the hillside gradient"><span class="range-labels"><span>Flat</span><span>Nominal 31.4°</span><span>Severe</span></span></label>
-          <div class="rig-status micro" id="rig-status">O. lateralis body roll: 0.0° · stable</div>
+          <div class="micro">Set habitat grade</div>
+          <div class="rig-reading"><span id="grade-reading">31.4°</span> <small>cross-slope</small></div>
+          <label for="grade-control">
+            <input class="survey-range" id="grade-control" type="range" min="0" max="38" value="31.4" step="0.1" aria-label="Adjust the hillside gradient">
+            <span class="range-labels"><span>Flat</span><span>Nominal 31.4°</span><span>Severe</span></span>
+          </label>
+          <div class="rig-status micro is-level" id="rig-status">O. lateralis body roll: 0.0° · stable</div>
         </div>
       </div>
     </section>
 
-    <!-- 04 -->
+    <!-- 04 ─────────────────────────────────────────────────────────── -->
     <section class="slide anatomy-slide" id="observation-4" data-label="The anatomical solution">
       <div class="photo-wash"></div>
-      <header class="anatomy-heading reveal"><div class="eyebrow">Morphological survey</div><h2 class="section-title">A lateral<br>solution.</h2><p>One long front-and-rear pair downhill. One short front-and-rear pair uphill. The torso remains level.</p></header>
+      <header class="anatomy-heading reveal">
+        <div class="eyebrow">Morphological survey</div>
+        <h2 class="section-title">A lateral<br>solution.</h2>
+        <p>The disparity is lateral, never front-to-back. Both legs on the downhill side are long; both legs on the uphill side are short. The torso remains level.</p>
+      </header>
       <div class="anatomy-stage reveal d2" id="anatomy-stage">
-        <img src="assets/hill-sheep-engraving.png" alt="Hill sheep anatomical reconstruction with long downhill and short uphill lateral leg pairs">
-        <div class="scan-overlay"><img src="assets/hill-sheep-engraving.png" alt="" aria-hidden="true"><svg viewBox="0 0 900 600" aria-hidden="true"><path class="measure-line" d="M510 122H833M529 494V254M722 494V253M585 375V273M792 375V275"/><path class="measure-line" d="M495 494h55M700 494h55M565 375h42M770 375h42"/><text class="measure-text" x="540" y="520">DOWNHILL PAIR · LONG</text><text class="measure-text" x="604" y="356">UPHILL PAIR · SHORT</text><text class="measure-text" x="620" y="108">TORSO ROLL · 0.0°</text></svg></div>
-        <div class="scan-beam"></div>
+        <svg viewBox="60 130 1140 1140" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Hill sheep anatomical reconstruction with the long downhill pair and short uphill pair measured">
+          <defs>
+            <clipPath id="scan-clip"><rect class="scan-window" y="130" height="1140"/></clipPath>
+            <linearGradient id="beam-grad" x1="0" x2="1" y1="0" y2="0">
+              <stop offset="0" stop-color="#edc24c" stop-opacity="0"/>
+              <stop offset=".5" stop-color="#edc24c" stop-opacity=".2"/>
+              <stop offset="1" stop-color="#edc24c" stop-opacity="0"/>
+            </linearGradient>
+            <pattern id="plate-grid-pattern" width="76" height="76" patternUnits="userSpaceOnUse">
+              <path class="plate-grid" d="M76 0H0V76"/>
+            </pattern>
+          </defs>
+          <image class="plate-base" href="assets/hill-sheep-engraving.png" x="0" y="0" width="1254" height="1254"/>
+          <g clip-path="url(#scan-clip)">
+            <image class="plate-scan" href="assets/hill-sheep-engraving.png" x="0" y="0" width="1254" height="1254"/>
+            <rect x="60" y="130" width="1140" height="1140" fill="url(#plate-grid-pattern)"/>
+            <g class="plate-notes">
+              <!-- torso datum -->
+              <g class="note" data-at="18">
+                <path class="measure-datum" d="M150 222H1105"/>
+                <circle class="measure-dot" cx="205" cy="222" r="7"/><circle class="measure-dot" cx="1050" cy="222" r="7"/>
+                <text class="measure-text key" x="620" y="198">TORSO ROLL · 0.0°</text>
+              </g>
+              <!-- the downhill side: FRONT and REAR leg, both long -->
+              <g class="note" data-at="32">
+                <path class="measure-datum" d="M150 1105H1140"/>
+                <circle class="measure-dot" cx="338" cy="1105" r="10"/><circle class="measure-dot" cx="884" cy="1096" r="10"/>
+                <path class="measure-line" d="M262 660V1100"/>
+                <path class="measure-cap" d="M244 660h36M244 1100h36"/>
+                <path class="measure-cap" d="M175 1155 L338 1155 L338 1118M1120 1155 L884 1155 L884 1110"/>
+                <text class="measure-text" x="170" y="1198">FRONT · DOWNHILL</text>
+                <text class="measure-text" x="930" y="1198">REAR · DOWNHILL</text>
+                <text class="measure-text key" x="170" y="1246">DOWNHILL SIDE · BOTH LONG</text>
+              </g>
+              <!-- the uphill side: FRONT and REAR leg, both short -->
+              <g class="note" data-at="66">
+                <path class="measure-datum" d="M150 836H1140"/>
+                <circle class="measure-dot" cx="443" cy="838" r="10"/><circle class="measure-dot" cx="952" cy="833" r="10"/>
+                <path class="measure-line" d="M1046 616V830"/>
+                <path class="measure-cap" d="M1028 616h36M1028 830h36"/>
+                <path class="measure-cap" d="M352 752 L400 752 L443 826"/>
+                <text class="measure-text" x="138" y="759">FRONT · UPHILL</text>
+                <path class="measure-cap" d="M974 752 L962 752 L952 826"/>
+                <text class="measure-text" x="982" y="759">REAR · UPHILL</text>
+                <text class="measure-text key" x="480" y="792">UPHILL SIDE · BOTH SHORT</text>
+              </g>
+              <!-- lateral disparity -->
+              <g class="note" data-at="84">
+                <path class="measure-line" d="M1126 836V1105"/>
+                <path class="measure-cap" d="M1108 836h36M1108 1105h36"/>
+                <text class="measure-text key" x="956" y="930">LATERAL</text>
+                <text class="measure-text key" x="956" y="962">DISPARITY</text>
+                <text class="measure-text key" x="956" y="998">46.2 CM</text>
+              </g>
+            </g>
+          </g>
+          <rect class="beam-line" y="130" height="1140"/>
+          <line class="beam-edge" y1="130" y2="1270"/>
+        </svg>
       </div>
       <div class="anatomy-control reveal d3">
         <div class="anatomy-stat micro"><span><b>46.2 cm</b>lateral disparity</span><span><b>2 + 2</b>paired limbs</span></div>
-        <label for="scan-control"><input class="survey-range" id="scan-control" type="range" min="5" max="95" value="54" aria-label="Scan the hill sheep anatomy"><span class="range-labels"><span>Field image</span><span>Measured reconstruction</span></span></label>
+        <label for="scan-control">
+          <input class="survey-range" id="scan-control" type="range" min="4" max="100" value="54" aria-label="Scan the hill sheep anatomy">
+          <span class="range-labels"><span>Field image</span><span>Measured reconstruction</span></span>
+        </label>
       </div>
     </section>
 
-    <!-- 05 -->
+    <!-- 05 ─────────────────────────────────────────────────────────── -->
     <section class="slide subspecies-slide paper-field" id="observation-5" data-label="Two subspecies">
-      <header class="subspecies-heading reveal"><div class="eyebrow">Directional speciation</div><h2 class="section-title">Same mountain. Opposite traffic.</h2></header>
+      <header class="subspecies-heading reveal">
+        <div class="eyebrow">Directional speciation</div>
+        <h2 class="section-title">Same mountain. Opposite traffic.</h2>
+      </header>
       <div class="population-stage reveal d2">
-        <article class="population" id="clockwise-population"><div class="orbit-ring"></div><img src="assets/hill-sheep-photo-specimen.png" alt="Right-short-legged hill sheep reconstruction"><div class="population-copy"><b>O. lateralis dextra</b><span>right-short · clockwise population</span></div></article>
-        <article class="population is-muted" id="anticlockwise-population"><div class="orbit-ring"></div><img src="assets/hill-sheep-photo-specimen.png" alt="Mirrored left-short-legged hill sheep reconstruction"><div class="population-copy"><b>O. lateralis sinistra</b><span>left-short · anticlockwise population</span></div></article>
+        <article class="population" id="clockwise-population">
+          <div class="orbit-ring"></div>
+          <div class="specimen-box">
+            <img src="assets/hill-sheep-photo-specimen.png" alt="Right-short-legged hill sheep, travelling clockwise around the mountain">
+            <span class="ground-line" aria-hidden="true"></span>
+          </div>
+          <div class="population-copy"><b>O. lateralis dextra</b><span>right-short · clockwise population</span></div>
+        </article>
+        <article class="population is-muted" id="anticlockwise-population">
+          <div class="orbit-ring"></div>
+          <div class="specimen-box">
+            <img src="assets/hill-sheep-photo-specimen.png" alt="Mirrored left-short-legged hill sheep, travelling anticlockwise around the mountain">
+            <span class="ground-line" aria-hidden="true"></span>
+          </div>
+          <div class="population-copy"><b>O. lateralis sinistra</b><span>left-short · anticlockwise population</span></div>
+        </article>
       </div>
       <button class="population-toggle reveal d3" id="population-toggle" type="button">Observe anticlockwise population →</button>
     </section>
 
-    <!-- 06 -->
+    <!-- 06 ─────────────────────────────────────────────────────────── -->
     <section class="slide movement-slide" id="observation-6" data-label="Permitted movement" data-route="around">
-      <img class="photo-bg" src="assets/high-country-dusk.jpg" alt="Australian high country approaching dusk"><div class="photo-wash"></div>
-      <header class="movement-heading reveal"><div class="eyebrow">Locomotion protocol</div><h2 class="section-title">Permitted<br>movement.</h2><p>Around the mountain is stable. Uphill and downhill are geometrically discouraged.</p></header>
-      <div class="mountain-plan reveal d2" aria-hidden="true"><svg viewBox="0 0 600 600"><path class="topo" d="M78 313C85 184 185 76 320 69s237 93 222 225-95 242-229 236S70 444 78 313Z"/><path class="topo" d="M122 310c6-104 86-191 196-197s191 75 179 181-77 194-184 189-198-68-191-173Z"/><path class="topo hot" d="M166 306c5-80 67-146 151-151s146 58 137 139-59 148-141 145-152-53-147-133Z"/><path class="topo" d="M214 300c3-54 45-100 102-103s100 40 93 96-40 102-96 99-103-36-99-92Z"/><path class="topo" d="M262 296c2-28 24-52 53-53s52 21 49 50-21 53-50 51-54-19-52-48Z"/></svg><img class="route-sheep" src="assets/hill-sheep-photo-specimen.png" alt=""></div>
-      <div class="route-status micro reveal d3" id="route-status"><span>Selected vector</span><strong>Around</strong><span>Body roll 0.0° · approved</span></div>
-      <label class="route-selector-wrap reveal d4" for="movement-control"><input class="survey-range" id="movement-control" type="range" min="-1" max="1" step="1" value="0" aria-label="Choose uphill, around, or downhill movement"><span class="range-labels"><span>Uphill</span><span>Around</span><span>Downhill</span></span></label>
-    </section>
-
-    <!-- 07 -->
-    <section class="slide risk-slide paper-field" id="observation-7" data-label="Turn-angle risk">
-      <header class="risk-heading reveal"><div class="eyebrow">Reorientation hazard</div><h2 class="section-title">Turn-angle<br>risk.</h2><p>A hill sheep is calibrated to one side of one slope. Rotation reverses the correction.</p></header>
-      <div class="risk-instrument reveal d2" id="risk-instrument">
-        <div class="risk-ticks" aria-hidden="true"><span style="--i:0"></span><span style="--i:1"></span><span style="--i:2"></span><span style="--i:3"></span><span style="--i:4"></span><span style="--i:5"></span><span style="--i:6"></span><span style="--i:7"></span><span style="--i:8"></span><span style="--i:9"></span><span style="--i:10"></span><span style="--i:11"></span><span style="--i:12"></span><span style="--i:13"></span><span style="--i:14"></span><span style="--i:15"></span><span style="--i:16"></span><span style="--i:17"></span><span style="--i:18"></span><span style="--i:19"></span><span style="--i:20"></span><span style="--i:21"></span><span style="--i:22"></span><span style="--i:23"></span></div>
-        <div class="risk-needle"></div><img class="risk-specimen" src="assets/hill-sheep-photo-specimen.png" alt="Hill sheep rotated by the selected turn angle"><div class="risk-readout"><b id="risk-angle">0°</b><span class="micro" id="risk-label">Nominal bearing</span></div>
+      <img class="photo-bg" src="assets/high-country-dusk.jpg" alt="Australian high country approaching dusk">
+      <div class="photo-wash"></div>
+      <header class="movement-heading reveal">
+        <div class="eyebrow">Locomotion protocol</div>
+        <h2 class="section-title">Permitted<br>movement.</h2>
+        <p>Around the mountain is stable. Uphill and downhill are geometrically discouraged.</p>
+      </header>
+      <div class="mountain-plan reveal d2" aria-hidden="true">
+        <svg viewBox="0 0 600 600">
+          <path class="topo" d="M78 313C85 184 185 76 320 69s237 93 222 225-95 242-229 236S70 444 78 313Z"/>
+          <path class="topo" d="M122 310c6-104 86-191 196-197s191 75 179 181-77 194-184 189-198-68-191-173Z"/>
+          <path class="topo hot" id="hot-contour" d="M166 306c5-80 67-146 151-151s146 58 137 139-59 148-141 145-152-53-147-133Z"/>
+          <path class="topo" d="M214 300c3-54 45-100 102-103s100 40 93 96-40 102-96 99-103-36-99-92Z"/>
+          <path class="topo" d="M262 296c2-28 24-52 53-53s52 21 49 50-21 53-50 51-54-19-52-48Z"/>
+          <path class="summit-mark" d="M300 258 316 286 284 286Z"/>
+          <text class="summit-text" x="300" y="248">1428 m</text>
+          <path class="vector-guide guide-up" d="M300 428 V330"/>
+          <path class="vector-head head-up" d="M300 312 L310 336 L290 336Z"/>
+          <path class="vector-guide guide-down" d="M300 466 V560"/>
+          <path class="vector-head head-down" d="M300 580 L310 556 L290 556Z"/>
+          <g class="plan-actor">
+            <g class="plan-actor-inner">
+              <image class="route-sheep" href="assets/hill-sheep-photo-specimen.png" x="-29" y="-51" width="58" height="102"/>
+            </g>
+          </g>
+          <g transform="translate(300 120)"><g class="reject-stamp">
+            <rect x="-92" y="-19" width="184" height="38"/>
+            <text x="0" y="7">NOT APPROVED</text>
+          </g></g>
+        </svg>
       </div>
-      <label class="risk-control reveal d3" for="turn-control"><div class="micro">Rotate observed specimen</div><input class="survey-range" id="turn-control" type="range" min="0" max="180" value="0" aria-label="Adjust the hill sheep turn angle"><div class="risk-scale"><span>0° stable</span><span>90° unsupported</span><span>180° catastrophic</span></div></label>
+      <div class="route-status micro reveal d3" id="route-status" data-state="stable">
+        <span>Selected vector</span><strong>Around</strong><span class="verdict">Body roll 0.0° · approved</span>
+      </div>
+      <label class="route-selector-wrap reveal d4" for="movement-control">
+        <input class="survey-range" id="movement-control" type="range" min="-1" max="1" step="1" value="0" aria-label="Choose uphill, around, or downhill movement">
+        <span class="range-labels"><span>Uphill</span><span>Around</span><span>Downhill</span></span>
+      </label>
     </section>
 
-    <!-- 08 -->
+    <!-- 07 ─────────────────────────────────────────────────────────── -->
+    <section class="slide risk-slide paper-field" id="observation-7" data-label="Turn-angle risk">
+      <header class="risk-heading reveal">
+        <div class="eyebrow">Reorientation hazard</div>
+        <h2 class="section-title">Turn-angle<br>risk.</h2>
+        <p>A hill sheep is calibrated to one side of one slope. Rotation reverses the correction.</p>
+      </header>
+      <div class="risk-instrument reveal d2" id="risk-instrument" data-alarm="false">
+        <svg viewBox="-100 -100 200 200" aria-hidden="true">
+          <circle class="dial-face" cx="0" cy="0" r="94"/>
+          <circle class="dial-inner" cx="0" cy="0" r="78"/>
+          <circle class="dial-inner" cx="0" cy="0" r="52"/>
+          <g id="dial-ticks"></g>
+          <path class="danger-arc" id="danger-arc" pathLength="100" d="M-86 0 A86 86 0 0 1 86 0"/>
+          <text class="dial-text" x="-72" y="16">0°</text>
+          <text class="dial-text" x="0" y="-66">90°</text>
+          <text class="dial-text" x="72" y="16">180°</text>
+          <line class="dial-horizon" x1="-52" x2="52" y1="40" y2="40"/>
+          <text class="dial-text" x="0" y="52" style="font-size:4px">TRUE HORIZONTAL</text>
+          <image class="risk-specimen" href="assets/hill-sheep-photo-specimen.png" x="-25" y="-45" width="50" height="88"/>
+          <g class="risk-needle"><line x1="0" y1="-44" x2="0" y2="-74"/><circle cx="0" cy="-74" r="3.4" fill="#d95d40"/></g>
+          <circle class="risk-needle-hub" cx="0" cy="0" r="4"/>
+        </svg>
+      </div>
+      <div class="risk-control reveal d3">
+        <div class="risk-figures">
+          <div><span class="micro">Turn angle</span><b id="risk-angle">0°</b></div>
+          <div class="roll"><span class="micro">Body roll</span><b id="risk-roll">0.0°</b></div>
+        </div>
+        <label for="turn-control">
+          <div class="micro">Rotate observed specimen</div>
+          <input class="survey-range" id="turn-control" type="range" min="0" max="180" value="0" aria-label="Adjust the hill sheep turn angle">
+          <div class="risk-scale"><span>0° stable</span><span>90° unsupported</span><span>180° catastrophic</span></div>
+        </label>
+        <span class="risk-verdict micro" id="risk-label">Nominal bearing</span>
+      </div>
+    </section>
+
+    <!-- 08 ─────────────────────────────────────────────────────────── -->
     <section class="slide turn-slide" id="observation-8" data-label="The forbidden turnaround">
-      <img class="photo-bg" src="assets/high-country-dusk.jpg" alt="Steep Australian high-country slope beneath storm clouds"><div class="photo-wash"></div><div class="storm"></div><div class="incident-flash"></div>
-      <header class="turn-heading reveal"><div class="eyebrow">Field action prohibited</div><h2 class="section-title">The forbidden<br>turnaround.</h2></header>
-      <div class="warning-datum"></div><img class="turn-specimen reveal d2" src="assets/hill-sheep-photo-specimen.png" alt="Hill sheep prepared for a forbidden turnaround">
-      <div class="falling-label a">Lateral correction +46.2 cm</div><div class="falling-label b">Torso roll nominal</div><div class="falling-label c">Escape vector unavailable</div>
-      <div class="turn-action reveal d3"><button class="turn-button" id="turn-button" type="button">Turn specimen around</button><span class="turn-status micro" id="turn-status">AOFAU recommendation: do not operate.</span></div>
+      <img class="photo-bg" src="assets/high-country-dusk.jpg" alt="Steep Australian high-country slope beneath storm clouds">
+      <div class="photo-wash"></div>
+      <div class="storm far" aria-hidden="true"></div>
+      <div class="storm near" aria-hidden="true"></div>
+      <div class="turn-field" aria-hidden="true">
+        <svg id="turn-field-svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid meet">
+          <defs>
+            <linearGradient id="terrain-grad" x1="0" y1="0" x2=".35" y2="1">
+              <stop offset="0" stop-color="#16302639" stop-opacity=".62"/>
+              <stop offset="1" stop-color="#040c09" stop-opacity=".92"/>
+            </linearGradient>
+          </defs>
+          <!-- ground plane at exactly 31.4°, descending to the left -->
+          <path class="terrain-fill" d="M-400 1456 L2000 -11 L2000 1500 L-400 1500Z"/>
+          <path class="terrain-edge" d="M-400 1456 L2000 -11"/>
+          <path class="terrain-hatch" d="M420 958 L360 995M560 872 L500 909M700 786 L640 823M840 700 L780 737M980 615 L920 652M1120 529 L1060 566M1260 443 L1200 480M1400 358 L1340 395M1540 272 L1480 309"/>
+          <!-- grade annotation: a true horizontal set against the slope -->
+          <path class="grade-datum" d="M1150 417 L1300 417"/>
+          <path class="grade-datum" d="M1270 417 A120 120 0 0 0 1252 355"/>
+          <text class="grade-text" x="1168" y="400">31.4°</text>
+          <text class="grade-text slope-label" x="600" y="845" transform="rotate(-31.4 600 845)">HABITAT GRADE · CROSS-SLOPE</text>
+          <path class="tumble-trace" id="tumble-trace" d="M1030 590 C960 660 860 760 720 900"/>
+          <g class="departure-mark" transform="translate(1030 578)">
+            <circle cx="0" cy="0" r="36"/>
+            <text x="0" y="-56">SPECIMEN DEPARTED</text>
+          </g>
+          <image class="turn-specimen" id="turn-specimen" href="assets/hill-sheep-photo-specimen.png" x="948" y="261" width="200" height="355"/>
+        </svg>
+      </div>
+      <header class="turn-heading reveal">
+        <div class="eyebrow">Field action prohibited</div>
+        <h2 class="section-title">The forbidden<br>turnaround.</h2>
+      </header>
+      <div class="roll-gauge micro reveal d2" id="roll-gauge"><span>Torso roll</span><b id="roll-value">0.0°</b><span id="roll-state">within tolerance</span></div>
+      <div class="falling-label a">Lateral correction +46.2 cm</div>
+      <div class="falling-label b">Torso roll nominal</div>
+      <div class="falling-label c">Escape vector unavailable</div>
+      <div class="incident-flash" aria-hidden="true"></div>
+      <div class="turn-action reveal d3">
+        <button class="turn-button" id="turn-button" type="button">Turn specimen around</button>
+        <span class="turn-status micro" id="turn-status">AOFAU recommendation: do not operate.</span>
+        <button class="replay-button" id="replay-button" type="button">↻ Re-stage observation</button>
+      </div>
     </section>
 
-    <!-- 09 -->
+    <!-- 09 ─────────────────────────────────────────────────────────── -->
     <section class="slide final-slide" id="observation-9" data-label="Flat-country consequence">
-      <img class="photo-bg" src="assets/flat-country-blue-hour.jpg" alt="Flat Australian tablelands beside a quiet country road after a storm"><div class="photo-wash"></div>
-      <div class="final-field" id="final-lens-zone" aria-label="Move the field lens to locate the lopsided survivor"><img class="lopsided-sheep" src="assets/hill-sheep-photo-specimen.png" alt="A hill sheep left permanently lopsided on flat country"><div class="final-lens" aria-hidden="true"><i></i></div></div>
-      <div class="final-copy reveal"><div class="eyebrow">Post-incident field note</div><blockquote>Flat country offers no correction.</blockquote><div class="field-rule"></div><p>On your next family road trip, look carefully at the high side of the hill.</p></div>
-      <div class="final-readout micro" id="final-readout">Sweep field to locate specimen<br>status: displaced</div>
+      <img class="photo-bg" src="assets/flat-country-blue-hour.jpg" alt="Flat Australian tablelands beside a quiet country road after a storm">
+      <div class="photo-wash"></div>
+      <div class="final-field" id="final-lens-zone" aria-label="Move the field lens to locate the lopsided survivor">
+        <div class="sheep-layer dim"><img src="assets/hill-sheep-photo-specimen.png" alt="A hill sheep left permanently lopsided on flat country"></div>
+        <div class="sheep-layer lit" aria-hidden="true"><img src="assets/hill-sheep-photo-specimen.png" alt=""></div>
+        <div class="roll-annotation" aria-hidden="true">
+          <svg viewBox="0 0 387 686" preserveAspectRatio="none">
+            <!-- the ground is level; the animal is not -->
+            <line class="flat" x1="-90" y1="631" x2="470" y2="631"/>
+            <line class="flat" x1="195" y1="382" x2="400" y2="382"/>
+            <line class="tilt" x1="66" y1="303" x2="330" y2="464"/>
+            <path class="arc" d="M315 382 A120 120 0 0 1 297 445"/>
+            <text x="326" y="436">31.4°</text>
+          </svg>
+        </div>
+        <div class="final-scrim" aria-hidden="true"></div>
+        <div class="final-lens" aria-hidden="true"><i></i><u></u></div>
+      </div>
+      <div class="final-copy reveal">
+        <div class="eyebrow">Post-incident field note</div>
+        <blockquote>Flat country offers no correction.</blockquote>
+        <div class="field-rule"></div>
+        <p>On your next family road trip, look carefully at the high side of the hill.</p>
+      </div>
+      <div class="final-readout micro is-hunting" id="final-readout">Sweep field to locate specimen<br>status: displaced</div>
     </section>
   </main>
 
   <aside class="field-hud" aria-label="Presentation controls">
     <div class="shortcut-hint">← → / space · M audio</div>
     <div class="hud-index"><strong id="hud-number">01</strong><i></i><span id="hud-label">First observation</span></div>
-    <nav class="hud-controls" aria-label="Slide navigation"><button class="hud-button sound-button" id="sound-button" type="button" aria-pressed="false" aria-label="Enable field audio">◌ <span>Audio</span></button><button class="hud-button" id="prev-button" type="button" aria-label="Previous observation">←</button><button class="hud-button" id="next-button" type="button" aria-label="Next observation">→</button></nav>
+    <nav class="hud-controls" aria-label="Slide navigation">
+      <button class="hud-button sound-button" id="sound-button" type="button" aria-pressed="false" aria-label="Enable field audio">◌ <span>Audio</span></button>
+      <button class="hud-button" id="prev-button" type="button" aria-label="Previous observation">←</button>
+      <button class="hud-button" id="next-button" type="button" aria-label="Next observation">→</button>
+    </nav>
     <div class="progress" aria-hidden="true"><span></span></div>
   </aside>
 
@@ -317,20 +859,20 @@
 
     const initialHash = location.hash;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const NOMINAL_GRADE = 31.4;
     const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
     const setRangeFill = input => {
       const min = Number(input.min || 0);
       const max = Number(input.max || 100);
-      const fill = ((Number(input.value) - min) / (max - min)) * 100;
-      input.style.setProperty("--fill", `${fill}%`);
+      input.style.setProperty("--fill", `${((Number(input.value) - min) / (max - min)) * 100}%`);
     };
 
+    /* ── Optional field soundscape — silent until asked for ───────── */
     class FieldAudio {
       constructor(button) {
         this.button = button;
         this.context = null;
         this.master = null;
-        this.wind = null;
         this.enabled = false;
       }
 
@@ -365,7 +907,7 @@
         gain.gain.value = 0.09;
         source.connect(filter).connect(gain).connect(this.master);
         source.start();
-        this.wind = source;
+        this.noise = buffer;
       }
 
       async toggle() {
@@ -380,9 +922,13 @@
         if (this.enabled) this.tick(660, 0.045);
       }
 
-      tone(frequency, duration = 0.08, volume = 0.06, type = "sine", endFrequency = frequency) {
-        if (!this.enabled || !this.context || this.context.state !== "running") return;
-        const now = this.context.currentTime;
+      get live() {
+        return this.enabled && this.context && this.context.state === "running";
+      }
+
+      tone(frequency, duration = 0.08, volume = 0.06, type = "sine", endFrequency = frequency, delay = 0) {
+        if (!this.live) return;
+        const now = this.context.currentTime + delay;
         const oscillator = this.context.createOscillator();
         const gain = this.context.createGain();
         oscillator.type = type;
@@ -402,15 +948,43 @@
 
       warning() {
         this.tone(170, 0.34, 0.11, "sawtooth", 72);
-        window.setTimeout(() => this.tone(145, 0.42, 0.1, "sawtooth", 55), 360);
+        this.tone(145, 0.42, 0.1, "sawtooth", 55, 0.36);
+      }
+
+      /* Filtered noise burst — thunder for the incident flash */
+      thunder(delay = 0, volume = 0.16) {
+        if (!this.live) return;
+        const now = this.context.currentTime + delay;
+        const length = Math.floor(this.context.sampleRate * 1.6);
+        const buffer = this.context.createBuffer(1, length, this.context.sampleRate);
+        const channel = buffer.getChannelData(0);
+        let drift = 0;
+        for (let i = 0; i < length; i += 1) {
+          drift = drift * 0.995 + (Math.random() * 2 - 1) * 0.05;
+          channel[i] = drift;
+        }
+        const source = this.context.createBufferSource();
+        const filter = this.context.createBiquadFilter();
+        const gain = this.context.createGain();
+        source.buffer = buffer;
+        filter.type = "lowpass";
+        filter.frequency.setValueAtTime(900, now);
+        filter.frequency.exponentialRampToValueAtTime(110, now + 1.5);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(volume, now + 0.05);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.55);
+        source.connect(filter).connect(gain).connect(this.master);
+        source.start(now);
+        source.stop(now + 1.6);
       }
 
       bleat() {
         this.tone(220, 0.78, 0.08, "triangle", 118);
-        window.setTimeout(() => this.tone(195, 0.6, 0.055, "triangle", 105), 190);
+        this.tone(195, 0.6, 0.055, "triangle", 105, 0.19);
       }
     }
 
+    /* ── Deck navigation ──────────────────────────────────────────── */
     class PresentationController {
       constructor(initialSlideId = "") {
         this.deck = document.getElementById("deck");
@@ -418,6 +992,7 @@
         const requestedIndex = this.slides.findIndex(slide => slide.id === initialSlideId);
         this.current = requestedIndex >= 0 ? requestedIndex : 0;
         this.wheelLocked = false;
+        this.navLock = 0;
         this.touchStart = null;
         this.hudNumber = document.getElementById("hud-number");
         this.hudLabel = document.getElementById("hud-label");
@@ -425,6 +1000,7 @@
         this.previous = document.getElementById("prev-button");
         this.next = document.getElementById("next-button");
         this.sound = new FieldAudio(document.getElementById("sound-button"));
+        this.listeners = new Set();
         this.bind();
         this.observe();
         this.activate(this.current);
@@ -433,14 +1009,17 @@
         });
       }
 
+      onSlideChange(handler) {
+        this.listeners.add(handler);
+      }
+
       bind() {
         this.previous.addEventListener("click", () => this.goTo(this.current - 1));
         this.next.addEventListener("click", () => this.goTo(this.current + 1));
         this.sound.button.addEventListener("click", () => this.sound.toggle());
 
         window.addEventListener("keydown", event => {
-          const tag = event.target.tagName;
-          const inControl = /^(INPUT|BUTTON|TEXTAREA|SELECT)$/.test(tag);
+          const inControl = /^(INPUT|BUTTON|TEXTAREA|SELECT)$/.test(event.target.tagName);
           if (event.key.toLowerCase() === "m" && !event.metaKey && !event.ctrlKey) {
             event.preventDefault();
             this.sound.toggle();
@@ -491,8 +1070,13 @@
         });
       }
 
+      /* The observer keeps the HUD honest if the deck is scrolled by any
+         means other than goTo. It is muted while a programmatic scroll is
+         in flight, otherwise every slide flown past re-arms its entrance
+         animation and the deck flickers. */
       observe() {
         const observer = new IntersectionObserver(entries => {
+          if (this.navLock) return;
           const visible = entries
             .filter(entry => entry.isIntersecting)
             .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
@@ -502,7 +1086,8 @@
       }
 
       activate(index) {
-        if (index < 0) return;
+        if (index < 0 || index === this.activeIndex) return;
+        this.activeIndex = index;
         this.current = index;
         this.slides.forEach((slide, slideIndex) => slide.classList.toggle("is-active", slideIndex === index));
         const slide = this.slides[index];
@@ -511,8 +1096,8 @@
         this.progress.style.width = `${((index + 1) / this.slides.length) * 100}%`;
         this.previous.disabled = index === 0;
         this.next.disabled = index === this.slides.length - 1;
-        document.documentElement.style.setProperty("--slide-index", index);
         history.replaceState(null, "", `#${slide.id}`);
+        this.listeners.forEach(handler => handler(slide, index));
       }
 
       goTo(index) {
@@ -520,23 +1105,37 @@
         if (target === this.current) return;
         this.sound.tick(target > this.current ? 610 : 430, 0.028);
         this.activate(target);
+        this.navLock += 1;
+        window.setTimeout(() => { this.navLock = Math.max(0, this.navLock - 1); }, reducedMotion.matches ? 60 : 900);
         this.deck.scrollTo({ top: target * this.deck.clientHeight, behavior: reducedMotion.matches ? "auto" : "smooth" });
       }
     }
 
-    const setupLens = ({ zone, targetX, targetY, tolerance, status, foundCopy }) => {
+    const presentation = new PresentationController(initialHash.slice(1));
+
+    /* ── Field lenses (01 + 09) ───────────────────────────────────── */
+    const setupLens = ({ zone, targetEl, targetX, targetY, tolerance, status, hint, foundCopy }) => {
       let found = false;
       const move = event => {
         const rect = zone.getBoundingClientRect();
         const x = clamp((event.clientX - rect.left) / rect.width, 0, 1);
         const y = clamp((event.clientY - rect.top) / rect.height, 0, 1);
-        zone.style.setProperty("--lens-x", `${x * 100}%`);
-        zone.style.setProperty("--lens-y", `${y * 100}%`);
+        zone.style.setProperty("--lens-x", `${(x * 100).toFixed(2)}%`);
+        zone.style.setProperty("--lens-y", `${(y * 100).toFixed(2)}%`);
+        /* measure the quarry rather than trusting a hard-coded fraction,
+           so the hunt stays honest at every viewport */
+        if (targetEl) {
+          const box = targetEl.getBoundingClientRect();
+          targetX = (box.left + box.width / 2 - rect.left) / rect.width;
+          targetY = (box.top + box.height / 2 - rect.top) / rect.height;
+        }
         if (!found && Math.hypot(x - targetX, y - targetY) <= tolerance) {
           found = true;
           zone.classList.add("is-found");
           status.innerHTML = foundCopy;
+          status.classList.remove("is-hunting");
           presentation.sound.tick(880, 0.07);
+          window.setTimeout(() => presentation.sound.tick(1180, 0.05), 110);
         }
       };
       zone.addEventListener("pointermove", move);
@@ -544,149 +1143,375 @@
         zone.setPointerCapture?.(event.pointerId);
         move(event);
       });
+      if (hint) zone.addEventListener("pointerenter", () => hint.classList.remove("is-hunting"), { once: true });
     };
 
-    const presentation = new PresentationController(initialHash.slice(1));
-
+    const openingStatus = document.getElementById("opening-focus-status");
     setupLens({
       zone: document.getElementById("opening-lens-zone"),
-      targetX: 0.62,
-      targetY: 0.53,
-      tolerance: 0.18,
-      status: document.getElementById("opening-focus-status"),
+      targetX: 0.62, targetY: 0.53, tolerance: 0.18,
+      status: openingStatus, hint: openingStatus,
       foundCopy: "Specimen locked · O. lateralis<br>lateral disparity observed"
     });
 
+    const finalStatus = document.getElementById("final-readout");
     setupLens({
       zone: document.getElementById("final-lens-zone"),
-      targetX: 0.82,
-      targetY: 0.53,
-      tolerance: 0.14,
-      status: document.getElementById("final-readout"),
+      targetEl: document.querySelector(".sheep-layer.dim img"), tolerance: 0.12,
+      status: finalStatus, hint: finalStatus,
       foundCopy: "Specimen located · flat-country survivor<br>permanent body roll: 31.4°"
     });
 
+    /* ── 02 — National range ──────────────────────────────────────── */
     const mapProgress = document.getElementById("map-progress");
     const roadRoute = document.getElementById("road-route");
-    const routeMarker = document.getElementById("route-marker");
-    const sightings = [...document.querySelectorAll(".sighting")];
+    const vehicle = document.getElementById("survey-vehicle");
     const mapReading = document.getElementById("map-reading");
+
+    /* Sightings are placed from the route itself, so a dot can never drift
+       off the road when the path is redrawn. */
+    const sightingGroup = document.getElementById("sighting-group");
+    const SVG_NS = "http://www.w3.org/2000/svg";
+    const routeLength = roadRoute.getTotalLength();
+    [6, 24, 44, 63, 80, 97].forEach(step => {
+      const point = roadRoute.getPointAtLength(routeLength * step / 100);
+      const ping = document.createElementNS(SVG_NS, "circle");
+      ping.setAttribute("class", "sighting-ping");
+      const dot = document.createElementNS(SVG_NS, "circle");
+      dot.setAttribute("class", "sighting");
+      dot.dataset.step = step;
+      [ping, dot].forEach(node => {
+        node.setAttribute("cx", point.x.toFixed(1));
+        node.setAttribute("cy", point.y.toFixed(1));
+        node.setAttribute("r", node === ping ? "9" : "7");
+        sightingGroup.appendChild(node);
+      });
+    });
+    const sightings = [...sightingGroup.querySelectorAll(".sighting")];
+    const pings = [...sightingGroup.querySelectorAll(".sighting-ping")];
+    let litCount = 0;
+
     const updateMap = () => {
       const progress = Number(mapProgress.value);
       setRangeFill(mapProgress);
       roadRoute.style.strokeDasharray = `${progress} 100`;
       const length = roadRoute.getTotalLength();
       const point = roadRoute.getPointAtLength(length * progress / 100);
-      routeMarker.setAttribute("cx", point.x);
-      routeMarker.setAttribute("cy", point.y);
-      sightings.forEach(dot => dot.classList.toggle("is-lit", progress >= Number(dot.dataset.step)));
-      const count = sightings.filter(dot => dot.classList.contains("is-lit")).length;
+      const ahead = roadRoute.getPointAtLength(Math.min(length, length * progress / 100 + 2));
+      const bearing = Math.atan2(ahead.y - point.y, ahead.x - point.x) * 180 / Math.PI + 90;
+      vehicle.setAttribute("transform", `translate(${point.x.toFixed(2)} ${point.y.toFixed(2)}) rotate(${bearing.toFixed(1)})`);
+      vehicle.style.opacity = progress > 0 ? "1" : ".45";
+
+      sightings.forEach((dot, index) => {
+        const lit = progress >= Number(dot.dataset.step);
+        if (lit !== dot.classList.contains("is-lit")) {
+          dot.classList.toggle("is-lit", lit);
+          dot.setAttribute("r", lit ? "9" : "7");
+          if (lit) {
+            const ping = pings[index];
+            ping.classList.remove("is-pinging");
+            void ping.getBoundingClientRect();
+            ping.classList.add("is-pinging");
+            presentation.sound.tick(540 + index * 70, 0.05);
+          }
+        }
+      });
+
+      litCount = sightings.filter(dot => dot.classList.contains("is-lit")).length;
       const kilometre = Math.round(3215 * progress / 100);
-      mapReading.textContent = `${kilometre.toLocaleString("en-AU")} km · ${count ? `${count} sighting${count === 1 ? "" : "s"} logged` : "no sightings logged"}`;
+      mapReading.textContent = `${kilometre.toLocaleString("en-AU")} km · ${litCount ? `${litCount} sighting${litCount === 1 ? "" : "s"} logged` : "no sightings logged"}`;
     };
     mapProgress.addEventListener("input", updateMap);
     updateMap();
 
+    /* ── 03 — Cross-slope stability apparatus ─────────────────────────
+       Rigid legs, feet always planted on the ground plane. For a torso
+       whose leg pair differs by Δ across a track of w, the body settles
+       at a roll of exactly (calibrationGrade − habitatGrade), which is
+       why the hill sheep reads 0.0° at 31.4° and 31.4° on flat ground. */
     class GradientRig {
-      constructor(canvas, control) {
+      constructor(canvas, control, readout, status) {
         this.canvas = canvas;
         this.control = control;
+        this.readout = readout;
+        this.status = status;
         this.context = canvas.getContext("2d");
-        this.nominal = 31.4;
-        this.resizeObserver = new ResizeObserver(() => this.draw());
-        this.resizeObserver.observe(canvas);
-        control.addEventListener("input", () => this.draw());
-        this.draw();
+        this.grade = Number(control.value);
+        this.target = this.grade;
+        this.running = false;
+        this.dpr = 1;
+        new ResizeObserver(() => this.measure()).observe(canvas);
+        control.addEventListener("input", () => {
+          this.target = Number(control.value);
+          setRangeFill(control);
+          this.start();
+        });
+        this.measure();
       }
 
-      draw() {
+      measure() {
         const rect = this.canvas.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
-        const ratio = Math.min(window.devicePixelRatio || 1, 2);
-        this.canvas.width = Math.round(rect.width * ratio);
-        this.canvas.height = Math.round(rect.height * ratio);
-        const ctx = this.context;
-        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-        ctx.clearRect(0, 0, rect.width, rect.height);
-        const grade = Number(this.control.value);
-        this.drawPanel(rect.width * 0.27, rect.height * 0.58, rect.width * 0.38, rect.height * 0.64, grade, grade, false, "ORDINARY · EQUAL");
-        this.drawPanel(rect.width * 0.73, rect.height * 0.58, rect.width * 0.38, rect.height * 0.64, grade, grade - this.nominal, true, "HILL · LATERAL");
-
-        const roll = grade - this.nominal;
-        document.getElementById("grade-reading").textContent = `${grade.toFixed(1)}°`;
-        document.getElementById("rig-status").textContent = `O. lateralis body roll: ${Math.abs(roll).toFixed(1)}° · ${Math.abs(roll) < 0.11 ? "stable" : roll < 0 ? "over-corrected" : "under-corrected"}`;
-        setRangeFill(this.control);
+        this.width = rect.width;
+        this.height = rect.height;
+        this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+        this.canvas.width = Math.round(rect.width * this.dpr);
+        this.canvas.height = Math.round(rect.height * this.dpr);
+        this.render();
       }
 
-      drawPanel(cx, cy, width, height, grade, bodyRoll, adapted, label) {
+      start() {
+        if (this.running) return;
+        this.running = true;
+        const step = () => {
+          const delta = this.target - this.grade;
+          if (Math.abs(delta) < 0.012 || reducedMotion.matches) {
+            this.grade = this.target;
+            this.render();
+            this.running = false;
+            return;
+          }
+          this.grade += delta * 0.18;
+          this.render();
+          window.requestAnimationFrame(step);
+        };
+        window.requestAnimationFrame(step);
+      }
+
+      render() {
+        if (!this.width) return;
         const ctx = this.context;
-        const radians = -grade * Math.PI / 180;
-        const half = width * 0.44;
-        const baseY = cy + height * 0.25;
-        const ground = x => baseY + Math.tan(radians) * (x - cx);
-        ctx.save();
-        ctx.strokeStyle = "rgba(16,35,28,.55)";
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([5, 5]);
+        ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+        ctx.clearRect(0, 0, this.width, this.height);
+        const grade = this.grade;
+        const panelWidth = this.width / 2;
+        this.drawPanel(panelWidth * 0.5, panelWidth, grade, 0, "ORDINARY · EQUAL LEGS", "#b7b09e");
+        this.drawPanel(panelWidth * 1.5, panelWidth, grade, NOMINAL_GRADE, "HILL · LATERAL PAIRS", "#edc24c");
+
+        ctx.strokeStyle = "rgba(16,35,28,.3)";
+        ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.moveTo(cx - half, ground(cx - half));
-        ctx.lineTo(cx + half, ground(cx + half));
+        ctx.moveTo(panelWidth, this.height * 0.08);
+        ctx.lineTo(panelWidth, this.height * 0.92);
+        ctx.stroke();
+
+        const roll = grade - NOMINAL_GRADE;
+        const level = Math.abs(roll) < 0.12;
+        this.readout.textContent = `${grade.toFixed(1)}°`;
+        this.status.textContent = `O. lateralis body roll: ${Math.abs(roll).toFixed(1)}° · ${level ? "stable" : roll < 0 ? "over-corrected" : "under-corrected"}`;
+        this.status.classList.toggle("is-level", level);
+      }
+
+      /* Drawn as a FRONT elevation, looking along the contour: screen-left
+         is the animal's downhill side, screen-right its uphill side. Both
+         the near (front) and far (rear) legs on a given side share a
+         length — the disparity is lateral, never front-to-back.
+         calibration = the grade this animal's legs cancel (0 for ordinary) */
+      drawPanel(cx, panelWidth, grade, calibration, label, coat) {
+        const ctx = this.context;
+        const h = this.height;
+        /* sized so the whole animal, its head and its longest leg always
+           fit the stage, however short the viewport gets */
+        const unit = Math.min(panelWidth * 0.011, h * 0.0082);
+        const gradeRad = grade * Math.PI / 180;
+        const groundSlope = -Math.tan(gradeRad);          /* rises to the right */
+        const pivotY = h * 0.78;
+        const groundAt = x => pivotY + groundSlope * (x - cx);
+
+        /* hillside */
+        const left = cx - panelWidth * 0.46;
+        const right = cx + panelWidth * 0.46;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(cx - panelWidth * 0.5, 0, panelWidth, h);
+        ctx.clip();
+
+        ctx.beginPath();
+        ctx.moveTo(left - 40, groundAt(left - 40));
+        ctx.lineTo(right + 40, groundAt(right + 40));
+        ctx.lineTo(right + 40, h + 40);
+        ctx.lineTo(left - 40, h + 40);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(16,35,28,.09)";
+        ctx.fill();
+
+        ctx.strokeStyle = "rgba(16,35,28,.16)";
+        ctx.lineWidth = 1;
+        for (let x = left - 40; x < right + 80; x += 16) {
+          ctx.beginPath();
+          ctx.moveTo(x, groundAt(x));
+          ctx.lineTo(x - 14, groundAt(x) + 16);
+          ctx.stroke();
+        }
+
+        ctx.strokeStyle = "rgba(16,35,28,.75)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(left - 40, groundAt(left - 40));
+        ctx.lineTo(right + 40, groundAt(right + 40));
+        ctx.stroke();
+        ctx.restore();
+
+        /* rigid-leg geometry */
+        const track = unit * 26;
+        const disparity = track * Math.tan(calibration * Math.PI / 180);
+        const bodyW = unit * 40;
+        const bodyH = unit * 20;
+        const underside = bodyH * 0.34;
+        const shortLeg = unit * 20;
+        const longLeg = shortLeg + disparity;
+        const roll = (calibration - grade) * Math.PI / 180;     /* clockwise-positive */
+        const cos = Math.cos(roll);
+        const sin = Math.sin(roll);
+        /* place the torso so the downhill foot rests exactly on the ground */
+        const footLocal = { x: -track / 2, y: underside + longLeg };
+        const footOffsetX = footLocal.x * cos - footLocal.y * sin;
+        const footOffsetY = footLocal.x * sin + footLocal.y * cos;
+        const bodyX = cx;
+        const bodyY = pivotY + groundSlope * (bodyX + footOffsetX - cx) - footOffsetY;
+
+        ctx.save();
+        ctx.translate(bodyX, bodyY);
+
+        /* true-horizontal datum, for reading the roll against */
+        ctx.strokeStyle = "rgba(16,35,28,.34)";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 5]);
+        ctx.beginPath();
+        ctx.moveTo(-bodyW * 0.86, 0);
+        ctx.lineTo(bodyW * 0.86, 0);
         ctx.stroke();
         ctx.setLineDash([]);
 
-        ctx.fillStyle = "#10231c";
-        ctx.font = `${Math.max(9, width * 0.035)}px IBM Plex Mono`;
-        ctx.textAlign = "center";
-        ctx.fillText(label, cx, cy - height * 0.39);
-
-        ctx.translate(cx, cy - height * 0.03);
-        ctx.rotate(-bodyRoll * Math.PI / 180);
-        const bodyW = width * 0.39;
-        const bodyH = height * 0.22;
-        ctx.fillStyle = adapted ? "#edc24c" : "#b7b09e";
+        ctx.rotate(roll);
+        ctx.lineCap = "round";
         ctx.strokeStyle = "#10231c";
-        ctx.lineWidth = 2;
+
+        /* rear pair, set back and lighter — SAME lengths as the near pair
+           on their respective sides */
+        ctx.globalAlpha = 0.5;
+        ctx.lineWidth = unit * 3.2;
+        [[-track * 0.43, longLeg * 0.9], [track * 0.43, shortLeg * 0.9]].forEach(([x, len]) => {
+          ctx.beginPath();
+          ctx.moveTo(x, underside * 0.2);
+          ctx.lineTo(x, underside + len);
+          ctx.stroke();
+          ctx.lineWidth = unit * 4.4;
+          ctx.beginPath();
+          ctx.moveTo(x, underside + len - unit * 1.5);
+          ctx.lineTo(x, underside + len);
+          ctx.stroke();
+          ctx.lineWidth = unit * 3.2;
+        });
+        ctx.globalAlpha = 1;
+
+        /* torso, seen chest-on */
+        ctx.fillStyle = coat;
+        ctx.lineWidth = unit * 1.6;
         ctx.beginPath();
         ctx.ellipse(0, 0, bodyW / 2, bodyH / 2, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(0, -bodyH * 0.62, bodyH * 0.34, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
 
-        const legX = [-bodyW * 0.31, -bodyW * 0.17, bodyW * 0.17, bodyW * 0.31];
-        legX.forEach((x, index) => {
-          const downhill = index < 2;
-          const legLength = adapted ? (downhill ? height * 0.34 : height * 0.17) : height * 0.255;
-          ctx.lineWidth = Math.max(4, width * 0.025);
-          ctx.lineCap = "round";
+        /* front pair — long downhill, short uphill */
+        ctx.lineWidth = unit * 4.2;
+        [[-track / 2, longLeg], [track / 2, shortLeg]].forEach(([x, len]) => {
+          ctx.strokeStyle = "#10231c";
           ctx.beginPath();
-          ctx.moveTo(x, bodyH * 0.3);
-          ctx.lineTo(x, bodyH * 0.3 + legLength);
+          ctx.moveTo(x, underside * 0.3);
+          ctx.lineTo(x, underside + len);
+          ctx.stroke();
+          ctx.lineWidth = unit * 5.6;
+          ctx.beginPath();
+          ctx.moveTo(x, underside + len - unit * 1.8);
+          ctx.lineTo(x, underside + len);
+          ctx.stroke();
+          ctx.lineWidth = unit * 4.2;
+        });
+
+        /* head, facing the observer, with ears either side */
+        ctx.fillStyle = coat;
+        ctx.lineWidth = unit * 1.4;
+        [[-1, 0], [1, 0]].forEach(([side]) => {
+          ctx.beginPath();
+          ctx.ellipse(side * bodyH * 0.5, -bodyH * 0.78, bodyH * 0.19, bodyH * 0.1, side * 0.45, 0, Math.PI * 2);
+          ctx.fill();
           ctx.stroke();
         });
+        ctx.beginPath();
+        ctx.ellipse(0, -bodyH * 0.78, bodyH * 0.31, bodyH * 0.36, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#10231c";
+        [-1, 1].forEach(side => {
+          ctx.beginPath();
+          ctx.arc(side * bodyH * 0.14, -bodyH * 0.86, unit * 1.1, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        /* spirit level, strapped across the shoulders */
+        const levelW = bodyW * 0.56;
+        const levelY = -bodyH * 0.14;
+        ctx.fillStyle = "rgba(255,255,255,.82)";
+        ctx.strokeStyle = "#10231c";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(-levelW / 2, levelY - unit * 3.1, levelW, unit * 6.2, unit * 3.1);
+        ctx.fill();
+        ctx.stroke();
+        const bubbleTravel = clamp(-roll / (0.62), -1, 1) * (levelW / 2 - unit * 4);
+        ctx.beginPath();
+        ctx.arc(bubbleTravel, levelY, unit * 2.4, 0, Math.PI * 2);
+        ctx.fillStyle = Math.abs(roll) < 0.0025 ? "#d95d40" : "#668778";
+        ctx.fill();
+        ctx.stroke();
         ctx.restore();
 
-        ctx.fillStyle = bodyRoll === 0 ? "#d95d40" : "#10231c";
-        ctx.font = `500 ${Math.max(9, width * 0.03)}px IBM Plex Mono`;
+        /* labels */
+        ctx.fillStyle = "#10231c";
         ctx.textAlign = "center";
-        ctx.fillText(`TORSO ROLL ${Math.abs(bodyRoll).toFixed(1)}°`, cx, cy + height * 0.39);
+        ctx.font = `500 ${Math.max(9, unit * 6.4)}px "IBM Plex Mono", monospace`;
+        ctx.fillText(label, cx, h * 0.11);
+
+        /* which way is downhill — the axis the whole adaptation works on */
+        ctx.font = `500 ${Math.max(8, unit * 4.7)}px "IBM Plex Mono", monospace`;
+        ctx.fillStyle = "rgba(16,35,28,.6)";
+        ctx.textAlign = "left";
+        ctx.fillText("◀ DOWNHILL SIDE", cx - panelWidth * 0.45, h * 0.9);
+        ctx.textAlign = "right";
+        ctx.fillText("UPHILL SIDE ▶", cx + panelWidth * 0.45, h * 0.9);
+        ctx.textAlign = "center";
+
+        const shown = Math.abs((calibration - grade));
+        ctx.fillStyle = shown < 0.12 ? "#d95d40" : "#10231c";
+        ctx.font = `500 ${Math.max(9, unit * 5.9)}px "IBM Plex Mono", monospace`;
+        ctx.fillText(`TORSO ROLL ${shown.toFixed(1)}°`, cx, h * 0.96);
       }
     }
 
     const gradeControl = document.getElementById("grade-control");
-    new GradientRig(document.getElementById("gradient-rig"), gradeControl);
+    const rig = new GradientRig(
+      document.getElementById("gradient-rig"),
+      gradeControl,
+      document.getElementById("grade-reading"),
+      document.getElementById("rig-status")
+    );
+    setRangeFill(gradeControl);
 
+    /* ── 04 — Anatomical scan ─────────────────────────────────────── */
     const scanControl = document.getElementById("scan-control");
     const anatomyStage = document.getElementById("anatomy-stage");
+    const notes = [...document.querySelectorAll(".note")];
     const updateScan = () => {
-      anatomyStage.style.setProperty("--scan", `${scanControl.value}%`);
+      const scan = Number(scanControl.value);
+      anatomyStage.style.setProperty("--scan", scan);
+      notes.forEach(note => note.classList.toggle("is-read", scan >= Number(note.dataset.at)));
       setRangeFill(scanControl);
     };
     scanControl.addEventListener("input", updateScan);
     updateScan();
 
+    /* ── 05 — Mirrored subspecies ─────────────────────────────────── */
     const clockwise = document.getElementById("clockwise-population");
     const anticlockwise = document.getElementById("anticlockwise-population");
     const populationToggle = document.getElementById("population-toggle");
@@ -699,41 +1524,88 @@
       presentation.sound.tick(anticlockwiseActive ? 720 : 560, 0.045);
     });
 
+    /* ── 06 — Permitted movement ──────────────────────────────────── */
     const movementSlide = document.getElementById("observation-6");
     const movementControl = document.getElementById("movement-control");
     const routeStatus = document.getElementById("route-status");
+    const planActor = document.querySelector(".plan-actor");
+    const hotContour = document.getElementById("hot-contour");
+
+    /* Park the specimen at the low point of the surveyed contour, so that
+       "uphill" reads up-screen and "downhill" reads down-screen. */
+    const contourLength = hotContour.getTotalLength();
+    let lowPoint = 0;
+    let lowY = -Infinity;
+    for (let i = 0; i <= 200; i += 1) {
+      const point = hotContour.getPointAtLength(contourLength * i / 200);
+      if (point.y > lowY) { lowY = point.y; lowPoint = i / 200; }
+    }
+    planActor.style.setProperty("--travel", `${(lowPoint * 100).toFixed(2)}%`);
+
     const movementStates = {
       "-1": { route: "up", title: "Uphill", detail: "Body roll −31.4° · unsupported" },
       "0": { route: "around", title: "Around", detail: "Body roll 0.0° · approved" },
       "1": { route: "down", title: "Downhill", detail: "Body roll +31.4° · unsupported" }
     };
+    let lastRoute = null;
     const updateMovement = () => {
       const state = movementStates[movementControl.value];
       movementSlide.dataset.route = state.route;
       routeStatus.dataset.state = state.route === "around" ? "stable" : "unsafe";
-      routeStatus.innerHTML = `<span>Selected vector</span><strong>${state.title}</strong><span>${state.detail}</span>`;
+      routeStatus.innerHTML = `<span>Selected vector</span><strong>${state.title}</strong><span class="verdict">${state.detail}</span>`;
       setRangeFill(movementControl);
-      presentation.sound.tick(state.route === "around" ? 650 : 250, 0.045);
+      if (state.route !== lastRoute) {
+        lastRoute = state.route;
+        if (state.route === "around") presentation.sound.tick(650, 0.045);
+        else presentation.sound.tone(180, 0.26, 0.07, "sawtooth", 96);
+      }
     };
     movementControl.addEventListener("input", updateMovement);
     updateMovement();
 
+    /* ── 07 — Turn-angle risk ─────────────────────────────────────── */
     const riskInstrument = document.getElementById("risk-instrument");
     const turnControl = document.getElementById("turn-control");
     const riskAngle = document.getElementById("risk-angle");
+    const riskRoll = document.getElementById("risk-roll");
     const riskLabel = document.getElementById("risk-label");
+    const dangerArc = document.getElementById("danger-arc");
+    const MAX_ROLL = 62.8;
+
+    const dialTicks = document.getElementById("dial-ticks");
+    for (let degrees = 0; degrees <= 180; degrees += 5) {
+      const major = degrees % 45 === 0;
+      const angle = (degrees - 90) * Math.PI / 180;
+      const outer = 94;
+      const inner = major ? 80 : 87;
+      const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      line.setAttribute("x1", (Math.sin(angle) * inner).toFixed(2));
+      line.setAttribute("y1", (-Math.cos(angle) * inner).toFixed(2));
+      line.setAttribute("x2", (Math.sin(angle) * outer).toFixed(2));
+      line.setAttribute("y2", (-Math.cos(angle) * outer).toFixed(2));
+      line.setAttribute("class", major ? "dial-tick major" : "dial-tick");
+      dialTicks.appendChild(line);
+    }
+
     const updateRisk = () => {
       const angle = Number(turnControl.value);
-      const roll = 62.8 * angle / 180;
+      const roll = MAX_ROLL * angle / 180;
       let label = "Nominal bearing";
       if (angle >= 175) label = "Catastrophic · correction reversed";
       else if (angle >= 135) label = "Rollover probable";
       else if (angle >= 90) label = "Unsupported orientation";
       else if (angle >= 45) label = "Lateral correction degrading";
       else if (angle > 0) label = "Low bearing drift";
-      riskInstrument.style.setProperty("--turn-angle", angle);
-      riskInstrument.style.setProperty("--body-roll", roll);
+      /* the specimen turns edge-on at 90° and finishes fully mirrored */
+      const facing = Math.cos(angle * Math.PI / 180);
+      const flip = Math.sign(facing || 1) * Math.max(0.34, Math.abs(facing));
+      riskInstrument.style.setProperty("--turn", angle);
+      riskInstrument.style.setProperty("--roll", roll.toFixed(2));
+      riskInstrument.style.setProperty("--flip", flip.toFixed(3));
+      riskInstrument.dataset.alarm = String(angle >= 135);
+      dangerArc.style.strokeDasharray = `${(angle / 180 * 100).toFixed(2)} 100`;
       riskAngle.textContent = `${angle}°`;
+      riskRoll.textContent = `${roll.toFixed(1)}°`;
       riskLabel.textContent = label;
       setRangeFill(turnControl);
     };
@@ -741,26 +1613,101 @@
     turnControl.addEventListener("change", () => presentation.sound.tick(Number(turnControl.value) > 134 ? 190 : 490, 0.04));
     updateRisk();
 
+    /* ── 08 — The forbidden turnaround ────────────────────────────── */
     const turnSlide = document.getElementById("observation-8");
     const turnButton = document.getElementById("turn-button");
     const turnStatus = document.getElementById("turn-status");
+    const replayButton = document.getElementById("replay-button");
+    const turnSpecimen = document.getElementById("turn-specimen");
+    const rollGauge = document.getElementById("roll-gauge");
+    const rollValue = document.getElementById("roll-value");
+    const rollState = document.getElementById("roll-state");
+    const TURN_DURATION = 4600;
+    let turnTimers = [];
+
+    /* The slope is drawn in world coordinates and framed to the viewport,
+       rather than cropped by preserveAspectRatio — otherwise a portrait
+       phone slices the specimen straight out of the scene. */
+    const turnFieldSvg = document.getElementById("turn-field-svg");
+    const layoutTurnField = () => {
+      const { width, height } = turnFieldSvg.getBoundingClientRect();
+      if (!width || !height) return;
+      const worldHeight = 900;
+      const worldWidth = worldHeight * (width / height);
+      const focusX = width / height < 1 ? 1090 : 1048;
+      turnFieldSvg.setAttribute("viewBox",
+        `${(focusX - worldWidth * 0.55).toFixed(1)} 20 ${worldWidth.toFixed(1)} ${worldHeight}`);
+    };
+    layoutTurnField();
+    new ResizeObserver(layoutTurnField).observe(turnFieldSvg);
+
+    const setRollGauge = (value, state, critical) => {
+      rollValue.textContent = `${value.toFixed(1)}°`;
+      rollState.textContent = state;
+      rollGauge.classList.toggle("is-critical", critical);
+    };
+
+    /* The roll climbs while the correction reverses, then the animal is
+       no longer the instrument's problem. */
+    const runRollGauge = () => {
+      const start = performance.now();
+      const rise = [TURN_DURATION * 0.33, TURN_DURATION * 0.46];
+      const step = now => {
+        const elapsed = now - start;
+        if (elapsed >= rise[1]) {
+          setRollGauge(MAX_ROLL, "correction reversed", true);
+          return;
+        }
+        if (elapsed > rise[0]) {
+          const progress = (elapsed - rise[0]) / (rise[1] - rise[0]);
+          setRollGauge(MAX_ROLL * progress, progress > 0.5 ? "beyond recovery" : "correction reversing", progress > 0.35);
+        }
+        turnTimers.push(window.requestAnimationFrame(step));
+      };
+      turnTimers.push(window.requestAnimationFrame(step));
+    };
+
+    const resetTurn = () => {
+      turnTimers.forEach(id => window.cancelAnimationFrame(id));
+      turnTimers = [];
+      turnSlide.classList.remove("is-turning", "is-aftermath");
+      turnSpecimen.style.animation = "none";
+      void turnSpecimen.getBoundingClientRect();
+      turnSpecimen.style.animation = "";
+      turnButton.disabled = false;
+      turnButton.textContent = "Turn specimen around";
+      turnStatus.innerHTML = "AOFAU recommendation: do not operate.";
+      setRollGauge(0, "within tolerance", false);
+    };
+
     turnButton.addEventListener("click", () => {
       if (turnButton.disabled) return;
       turnButton.disabled = true;
       turnButton.textContent = "Turn committed";
       turnSlide.classList.add("is-turning");
-      turnStatus.innerHTML = "<strong>WARNING:</strong> lateral correction now applied downhill.";
+      turnStatus.innerHTML = "<strong>WARNING:</strong> lateral correction now applied uphill.";
       presentation.sound.warning();
+      presentation.sound.thunder(1.15, 0.16);
+      presentation.sound.thunder(2.65, 0.1);
+      runRollGauge();
       const finish = () => {
         turnSlide.classList.add("is-aftermath");
         turnStatus.innerHTML = "Specimen has left the study area.<br>Flat-country recovery protocol initiated.";
         presentation.sound.bleat();
       };
-      window.setTimeout(finish, reducedMotion.matches ? 180 : 4200);
+      window.setTimeout(finish, reducedMotion.matches ? 200 : TURN_DURATION);
+    });
+    replayButton.addEventListener("click", () => {
+      resetTurn();
+      presentation.sound.tick(470, 0.04);
+    });
+
+    /* Re-arm the climax if the audience walks back to it. */
+    presentation.onSlideChange(slide => {
+      if (slide.id !== "observation-8" && turnSlide.classList.contains("is-aftermath")) resetTurn();
     });
 
     document.querySelectorAll(".survey-range").forEach(setRangeFill);
-
   </script>
 </body>
 </html>
